@@ -1,0 +1,49 @@
+[package]
+name = "gryonixmailcore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "gryonixmailcore"
+
+[dependencies]
+async-imap = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+futures = "0.3"
+mail-parser = "0.11"
+mail-send = { version = "0.6", default-features = false, features = ["ring", "tls12", "builder"] }
+mail-builder = "0.5"
+rusqlite = { version = "0.40", features = ["bundled"] }
+thiserror = "2"
+roxmltree = "0.21"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "stream", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+uniffi = { version = "0.32", features = ["tokio", "cli"] }
+ml-kem = "0.2"
+x25519-dalek = { version = "2", features = ["static_secrets", "reusable_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+hex = "0.4"
+md4 = "0.10"
+md-5 = "0.10"
+hmac = "0.12"
+# Calendar times: time zones of the events, and the local zone of the person.
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+libc = "0.2"
+chrono-tz = { version = "0.10", default-features = false }
+
+[dev-dependencies]
+# Self-signed certificates for the tests of the encryption modes.
+rcgen = "0.13"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
+# Only so a test can age the schema on disk and watch the migration run.
+rusqlite = { version = "0.40", features = ["bundled"] }

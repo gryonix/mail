@@ -1,0 +1,19 @@
+DEFINE SCHEMA
+
+    // One new letter, said by a Mac to the iPhones of the same person (App/MacBell.swift). a, b and c are one
+    // encrypted text in three parts. Import it in the CloudKit Console (container iCloud.com.skaymer.gryonixmail,
+    // Development) and deploy it to Production: the App Store and Developer ID builds use Production only.
+    RECORD TYPE Word (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        a               STRING,
+        b               STRING,
+        c               STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_creator"
+    );

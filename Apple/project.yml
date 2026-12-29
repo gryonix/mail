@@ -1,0 +1,281 @@
+# One app, three destinations — the Xcode project is generated from this file,
+# never edited by hand. Regenerate with: xcodegen generate --spec Apple/project.yml
+name: gryonixMail
+options:
+  developmentLanguage: ru
+  bundleIdPrefix: com.skaymer
+  createIntermediateGroups: true
+  deploymentTarget:
+    # Liquid Glass is the point of the UI, so the floor is the OS that has it.
+    macOS: "26.0"
+    iOS: "26.0"
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "26.12"
+    CURRENT_PROJECT_VERSION: "261229"
+    # The name under the icon. In the App Store it is the app's own: "Mail" is Apple's (guidelines 4.1, 5.2.5).
+    GM_NAME: $(GM_NAME_$(GM_EDITION))
+    GM_NAME_: gryonixMail
+    GM_NAME_GM_OPEN: Mail
+    # Ad-hoc signing: the app runs sandboxed on the machine that built it and
+    # needs no Apple account. A real team goes in only for distribution.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGNING_REQUIRED: YES
+    CODE_SIGNING_ALLOWED: YES
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS_VALUE: YES
+  configs:
+    # The names of functions stay out of what is installed (they were half of the app); they are in the .dSYM beside it.
+    Release:
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+
+targets:
+  gryonixMail:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+      - path: Shared
+      - path: Generated
+      # The pages of the settings: keys, choices, usual values, words. Named otherwise than "Settings", or iOS shows them too.
+      - path: Resources/Localizable.xcstrings
+      - path: Resources/InfoPlist.xcstrings
+      - path: Resources/AppShortcuts.xcstrings
+      - path: Resources/SettingsPages.bundle
+        buildPhase: resources
+      - path: Resources/Sounds
+        buildPhase: resources
+    info:
+      path: Resources/Info.plist
+      properties:
+        # Cards of people from Files, the Finder and other apps: they open in the section "Contacts".
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: vCard
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.vcard]
+        LSSupportsOpeningDocumentsInPlace: true
+        # A person dragged onto a list in the section "Contacts"; inside the app only.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.skaymer.gryonixmail.person
+            UTTypeDescription: gryonixMail person
+            UTTypeConformsTo: [public.data]
+        # A push server at home is reached by its address on the home network (http).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # The person's own devices find each other (`InstantLink`).
+        NSBonjourServices: [_gryonixmail._tcp]
+        BGTaskSchedulerPermittedIdentifiers: [com.skaymer.gryonixmail.refresh]
+        UIBackgroundModes: [fetch, remote-notification]
+        # Without it an iPhone draws the app's own movements at 60 frames a second, however fast its screen is.
+        CADisableMinimumFrameDurationOnPhone: true
+        # Events on the Dynamic Island (started by the app, or by the push relay).
+        NSSupportsLiveActivities: true
+        # The pictures of reminder and event notifications (NoticeIcon).
+        NSUserActivityTypes: [INSendMessageIntent]
+        # New mail starts an island by push for every letter: the larger budget for those pushes.
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        # Where the app and its notification extension share the push key.
+        GMKeychainGroup: "$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared"
+        # The bell (gryonixPush, Worker/relay/src/bell.js): Microsoft and JMAP servers ring it, and it wakes the phone
+        # through Apple. It works for the app whose Apple key it holds: under another bundle id, put your own or "".
+        GMBellURL: https://push.mail.gryonix.com
+        # Sign in with Microsoft: the Client ID of the app registered for this one
+        # (Docs/microsoft-sign-in.md). Empty until it is made. Gmail uses
+        # an app password, not OAuth.
+        GMMicrosoftClientID: ""
+        # The app's folder in iCloud Drive (Files ▸ iCloud Drive ▸ gryonixMail).
+        NSUbiquitousContainers:
+          iCloud.com.skaymer.gryonixmail:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: gryonixMail
+            NSUbiquitousContainerSupportedFolderLevels: Any
+        # Links that start with mailto: open in this app when it is the chosen mail
+        # app (Mac: Mail ▸ Settings ▸ Default email reader; iPhone: see the note in
+        # gryonixMail-iOS.entitlements — Apple has to grant that one).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.skaymer.gryonixmail.mailto
+            CFBundleURLSchemes: [mailto]
+            CFBundleTypeRole: Editor
+          # The Dynamic Island and its banner open the event they show.
+          - CFBundleURLName: com.skaymer.gryonixmail.event
+            CFBundleURLSchemes: [gryonixmail]
+            CFBundleTypeRole: Viewer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skaymer.gryonixmail
+        PRODUCT_NAME: gryonixMail
+        INFOPLIST_KEY_CFBundleDisplayName: $(GM_NAME)
+        # The icon is App/gryonixMail.icon (Icon Composer bundle, as in gryonixNexus);
+        # the name has to match the bundle's base name.
+        ASSETCATALOG_COMPILER_APPICON_NAME: gryonixMail
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Календарь показывает события из календарей вашего iPhone: Outlook, iCloud и других. Они остаются на этом устройстве."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Напоминания показывают списки из приложения «Напоминания» вашего iPhone: iCloud и другие учётные записи. Они остаются на этом устройстве."
+        INFOPLIST_KEY_NSAlarmKitUsageDescription: "Срочные напоминания звонят в своё время как будильник, пока вы их не остановите."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Приложение обращается по домашней сети к вашему push-серверу, если он стоит дома, и к другим вашим устройствам: чтобы переносить на них почту и настройки и сразу передавать им изменения."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Камера читает QR-код с экрана другого вашего устройства, чтобы перенести почту, календари и настройки, и снимает фото и документы для ваших заметок."
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "По Bluetooth почта, календари и настройки переносятся на другое ваше устройство, когда общей сети Wi-Fi нет."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID подтверждает, что это вы, прежде чем пароли от почты уйдут на другое ваше устройство или откроется закрытая заметка."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Время в пути до места события считается Apple Картами от того места, где вы сейчас. Напоминания по месту тоже её используют. Геопозиция никуда не отправляется и не сохраняется."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Микрофон слушает только пока вы диктуете событие или записываете звук в заметку. Речь превращается в текст на этом устройстве и никуда не отправляется."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Снятое в заметке сохраняется в «Фото», когда вы это включили."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Продиктованное событие и записи в заметках распознаются на этом устройстве."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "По вашему нажатию приложение один раз забирает заметки из «Заметок» Apple вместе с картинками. В «Заметках» ничего не меняется."
+        INFOPLIST_KEY_NSContactsUsageDescription: "Раздел «Контакты» показывает и меняет ваши контакты. Их фото видны рядом с письмами, дни рождения — в календаре. Контакты не покидают это устройство."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        # Apple refuses an iPad app that shares the screen and does not turn all four ways.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        GENERATE_INFOPLIST_FILE: YES
+        GM_MAC_ENT: ""
+        CODE_SIGN_ENTITLEMENTS: "Resources/gryonixMail$(GM_MAC_ENT).entitlements"
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": Resources/gryonixMail-iOS.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: App/OpenEdition/Bridging.h
+        # Two editions from one source. Empty: the App Store edition, only what Apple documents. GM_OPEN: the edition
+        # people build themselves (Tools/build-app.sh), with App/OpenEdition compiled in.
+        # Tools/check-app-store.sh proves that a built app is the first one.
+        GM_EDITION: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(GM_EDITION)"
+        GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) $(GM_EDITION)"
+        OTHER_LDFLAGS: "-ObjC"
+        # XcodeGen defaults a multiplatform app target to "iPhone Developer",
+        # which asks for a team even when building for the Mac. Ad-hoc keeps
+        # a fresh clone buildable; distribution sets a real identity.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        PROVISIONING_PROFILE_SPECIFIER: ""
+    dependencies:
+      - framework: Frameworks/GryonixMailCoreFFI.xcframework
+        embed: false
+      # Turns a sealed push into its notification (iPhone and Mac).
+      - target: gryonixMailNotify
+        embed: true
+      # Widgets of the calendar and the mail: Home Screen, and the Mac's desktop.
+      - target: gryonixMailWidgets
+        embed: true
+
+  gryonixMailNotify:
+    type: app-extension
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: NotifyExtension
+        excludes: ["Info.plist"]
+      - path: Shared
+      - path: Resources/Localizable.xcstrings
+    postBuildScripts:
+      - name: Only the texts used here
+        script: '"$SRCROOT/../Tools/keep-own-texts.py"'
+        basedOnDependencyAnalysis: false
+    info:
+      path: NotifyExtension/Info.plist
+      properties:
+        CFBundleDisplayName: $(GM_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GMKeychainGroup: "$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skaymer.gryonixmail.notify
+        PRODUCT_NAME: gryonixMailNotify
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: NotifyExtension/gryonixMailNotify.entitlements
+        # The Mac extension must be sandboxed; a release with push (Developer ID) adds the
+        # push key's keychain group: GM_MAC_ENT=-push (see Tools/build-mac-dmg.sh).
+        GM_MAC_ENT: ""
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "NotifyExtension/gryonixMailNotify-mac$(GM_MAC_ENT).entitlements"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        SKIP_INSTALL: YES
+
+  gryonixMailWidgets:
+    type: app-extension
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: WidgetsExtension
+        excludes: ["Info.plist"]
+      - path: Shared/CalendarShared.swift
+      - path: Shared/MailShared.swift
+      - path: Shared/LiveEventShared.swift
+      - path: Shared/LiveEventViews.swift
+      - path: Shared/UrgentAlarmShared.swift
+      - path: Shared/MailIslandShared.swift
+      - path: Shared/DayIslandShared.swift
+      - path: Shared/PushShared.swift
+      - path: Shared/IslandTrace.swift
+      - path: Shared/QuickControls.swift
+      - path: Resources/Localizable.xcstrings
+    postBuildScripts:
+      - name: Only the texts used here
+        script: '"$SRCROOT/../Tools/keep-own-texts.py"'
+        basedOnDependencyAnalysis: false
+    info:
+      path: WidgetsExtension/Info.plist
+      properties:
+        CFBundleDisplayName: $(GM_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GMKeychainGroup: "$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared"
+        NSCalendarsFullAccessUsageDescription: "Виджеты показывают события из календарей вашего iPhone. Они остаются на этом устройстве."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skaymer.gryonixmail.widgets
+        PRODUCT_NAME: gryonixMailWidgets
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WidgetsExtension/gryonixMailWidgets.entitlements
+        # On the Mac as the notification extension: sandboxed, and the shared keychain group only in a
+        # release that has a provisioning profile (GM_MAC_ENT=-push).
+        GM_MAC_ENT: ""
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "WidgetsExtension/gryonixMailWidgets-mac$(GM_MAC_ENT).entitlements"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        SKIP_INSTALL: YES
+
+  # The app tapped through in the simulator with made-up mail: Tools/test-app.sh.
+  gryonixMailUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: gryonixMail
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skaymer.gryonixmail.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: gryonixMail
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        PROVISIONING_PROFILE_SPECIFIER: ""
+
+schemes:
+  gryonixMail:
+    build:
+      targets:
+        gryonixMail: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [gryonixMailUITests]
+    archive:
+      config: Release

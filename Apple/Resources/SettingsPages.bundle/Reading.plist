@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Title</key>
+			<string>Письма</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>handoffOn</string>
+			<key>Title</key>
+			<string>Handoff</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>askBeforeDeleting</string>
+			<key>Title</key>
+			<string>Спрашивать перед удалением</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>loadRemoteImages</string>
+			<key>Title</key>
+			<string>Загружать удалённые картинки</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>protectMailActivity</string>
+			<key>Title</key>
+			<string>Защита приватности</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>3</string>
+			<key>Key</key>
+			<string>followUpDays</string>
+			<key>Title</key>
+			<string>Следить за ответами</string>
+			<key>Titles</key>
+			<array>
+				<string>Выключено</string>
+				<string>Через 3 дня</string>
+				<string>Через 7 дней</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>3</string>
+				<string>7</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Цепочки</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>threading</string>
+			<key>Title</key>
+			<string>Группировать по цепочкам</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>collapseReadInThreads</string>
+			<key>Title</key>
+			<string>Сворачивать прочитанные</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>threadNewestFirst</string>
+			<key>Title</key>
+			<string>Новейшее письмо сверху</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>completeThreads</string>
+			<key>Title</key>
+			<string>Полные цепочки</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>markRead</string>
+			<key>Key</key>
+			<string>mutedThreadAction</string>
+			<key>Title</key>
+			<string>Заглушённые переписки</string>
+			<key>Titles</key>
+			<array>
+				<string>Отмечать прочитанными</string>
+				<string>Архивировать</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>markRead</string>
+				<string>archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>leave</string>
+			<key>Key</key>
+			<string>blockedSenderAction</string>
+			<key>Title</key>
+			<string>Заблокированные отправители</string>
+			<key>Titles</key>
+			<array>
+				<string>Оставлять во входящих</string>
+				<string>Перемещать в корзину</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>leave</string>
+				<string>trash</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Вложения</string>
+			<key>FooterText</key>
+			<string>Картинки до выбранного размера показываются в письме сразу, на своих местах. Большие остаются карточкой: нажмите, чтобы открыть. Удерживайте вложение, чтобы поделиться им или сохранить в Файлы.</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>10</string>
+			<key>Key</key>
+			<string>attachmentAutoMB</string>
+			<key>Title</key>
+			<string>Показывать сразу</string>
+			<key>Titles</key>
+			<array>
+				<string>Не показывать</string>
+				<string>До 1 МБ</string>
+				<string>До 5 МБ</string>
+				<string>До 10 МБ</string>
+				<string>До 25 МБ</string>
+				<string>До 50 МБ</string>
+				<string>До 100 МБ</string>
+				<string>Любого размера</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>1</string>
+				<string>5</string>
+				<string>10</string>
+				<string>25</string>
+				<string>50</string>
+				<string>100</string>
+				<string>9999</string>
+			</array>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

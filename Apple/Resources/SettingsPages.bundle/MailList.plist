@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Title</key>
+			<string>Список писем</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>2</string>
+			<key>Key</key>
+			<string>previewLines</string>
+			<key>Title</key>
+			<string>Строк в предпросмотре</string>
+			<key>Titles</key>
+			<array>
+				<string>Нет</string>
+				<string>1 строка</string>
+				<string>2 строки</string>
+				<string>3 строки</string>
+				<string>4 строки</string>
+				<string>5 строк</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+				<string>5</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>next</string>
+			<key>Key</key>
+			<string>afterRemoval</string>
+			<key>Title</key>
+			<string>После удаления или перемещения</string>
+			<key>Titles</key>
+			<array>
+				<string>Открыть следующее письмо</string>
+				<string>Вернуться к списку</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>next</string>
+				<string>list</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>opened</string>
+			<key>Key</key>
+			<string>markReadMode</string>
+			<key>Title</key>
+			<string>Отмечать прочитанным</string>
+			<key>Titles</key>
+			<array>
+				<string>Сразу при открытии</string>
+				<string>Через 2 секунды</string>
+				<string>Никогда</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>opened</string>
+				<string>after2</string>
+				<string>never</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>showContactPhotos</string>
+			<key>Title</key>
+			<string>Показывать фото контактов</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>showBrandLogos</string>
+			<key>Title</key>
+			<string>Логотипы компаний</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>showToCcLabels</string>
+			<key>Title</key>
+			<string>Метки «Вам» и «Копия»</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>По умолчанию строка поиска на «Почте» появляется, когда потянуть список вниз.</string>
+			<key>Title</key>
+			<string>Поиск</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>searchBarAlways</string>
+			<key>Title</key>
+			<string>Строка поиска всегда на виду</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>Чем открываются закрытые заметки: паролем устройства или отдельным паролем, который вы зададите при первом закрытии. Face ID открывает их в обоих случаях.</string>
+			<key>Title</key>
+			<string>Пароль</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>device</string>
+			<key>Key</key>
+			<string>notesLockWay</string>
+			<key>Title</key>
+			<string>Пароль</string>
+			<key>Titles</key>
+			<array>
+				<string>Пароль устройства</string>
+				<string>Свой пароль</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>device</string>
+				<string>password</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>notesFaceID</string>
+			<key>Title</key>
+			<string>Использовать Face ID</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Просмотр</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>edited</string>
+			<key>Key</key>
+			<string>notesOrder</string>
+			<key>Title</key>
+			<string>Сортировка заметок</string>
+			<key>Titles</key>
+			<array>
+				<string>Дата изменения</string>
+				<string>Дата создания</string>
+				<string>По названию</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>edited</string>
+				<string>created</string>
+				<string>title</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>notesByDate</string>
+			<key>Title</key>
+			<string>Группировка по дате</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>notesGallery</string>
+			<key>Title</key>
+			<string>Показывать галереей</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Правка</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>title</string>
+			<key>Key</key>
+			<string>notesStart</string>
+			<key>Title</key>
+			<string>Новая заметка начинается с</string>
+			<key>Titles</key>
+			<array>
+				<string>Название заметки</string>
+				<string>Заголовок</string>
+				<string>Подзаголовок</string>
+				<string>Основной текст</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>title</string>
+				<string>heading</string>
+				<string>subheading</string>
+				<string>body</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>manual</string>
+			<key>Key</key>
+			<string>notesSortChecked</string>
+			<key>Title</key>
+			<string>Отмеченные пункты</string>
+			<key>Titles</key>
+			<array>
+				<string>Вручную</string>
+				<string>Перемещать вниз</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>manual</string>
+				<string>auto</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>notesPaper</string>
+			<key>Title</key>
+			<string>Линейка и сетка</string>
+			<key>Titles</key>
+			<array>
+				<string>Без линий</string>
+				<string>Узкая линейка</string>
+				<string>Средняя линейка</string>
+				<string>Широкая линейка</string>
+				<string>Мелкая сетка</string>
+				<string>Средняя сетка</string>
+				<string>Крупная сетка</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string></string>
+				<string>narrow</string>
+				<string>medium</string>
+				<string>wide</string>
+				<string>small</string>
+				<string>middle</string>
+				<string>large</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>on</string>
+			<key>Key</key>
+			<string>notesMath</string>
+			<key>Title</key>
+			<string>Результаты вычислений</string>
+			<key>Titles</key>
+			<array>
+				<string>Вставлять</string>
+				<string>Выключены</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>on</string>
+				<string>off</string>
+			</array>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>В тёмном оформлении бумага заметок остаётся светлой.</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>notesLight</string>
+			<key>Title</key>
+			<string>Светлый фон заметок</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Фото и видео, снятые в заметке, сохраняются и в приложении «Фото».</string>
+			<key>Title</key>
+			<string>Медиа</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>notesSavePhotos</string>
+			<key>Title</key>
+			<string>Сохранять в «Фото»</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

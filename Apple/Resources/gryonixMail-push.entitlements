@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- gryonixMail.entitlements plus push. Used only by a release signed with Developer ID
+	     (Tools/build-mac-dmg.sh): these two entitlements need a provisioning profile, and
+	     an ad-hoc build that has them does not start. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Moving everything to another device by a QR code: this Mac waits for the other one (Wi-Fi or
+	     Bluetooth) while the code is on screen, or reads the code with its camera. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.device.bluetooth</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- The folder the person's calendars are shared in is remembered. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- Names and addresses of people, offered while typing who to share a calendar with, and for photos. -->
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<!-- Printing a letter; without it the Mac says that the app cannot print. -->
+	<key>com.apple.security.print</key>
+	<true/>
+	<key>com.apple.developer.aps-environment</key>
+	<string>production</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared</string>
+	</array>
+	<!-- Travel time to an event's place, by Apple Maps, from where the Mac is. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<!-- "Take Everything from Notes", pressed by the person: Apple's Notes is asked for its notes, and no other program. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.security.temporary-exception.apple-events</key>
+	<array>
+		<string>com.apple.Notes</string>
+	</array>
+	<!-- iCloud, as on the iPhone: the same folder and the same settings. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array><string>iCloud.com.skaymer.gryonixmail</string></array>
+	<key>com.apple.developer.icloud-services</key>
+	<array><string>CloudDocuments</string><string>CloudKit</string></array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array><string>iCloud.com.skaymer.gryonixmail</string></array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.skaymer.gryonixmail</string>
+</dict>
+</plist>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sandboxed, with the one hole a mail client actually needs: outgoing
+	     connections to the user's own IMAP and SMTP servers. No file access beyond what the user picks. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Moving everything to another device by a QR code: this Mac waits for the other one (Wi-Fi or
+	     Bluetooth) while the code is on screen, or reads the code with its camera. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.device.bluetooth</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<!-- Printing letters and reminders. -->
+	<key>com.apple.security.print</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- The folder the person's calendars are shared in is remembered. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- The calendar tab reads and writes the Mac's own calendars (EventKit). -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- Names and addresses of people, offered while typing who to share a calendar with, and for photos. -->
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<!-- Travel time to an event's place, by Apple Maps, from where the Mac is. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<!-- "Take Everything from Notes", pressed by the person: Apple's Notes is asked for its notes, and no other program. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.security.temporary-exception.apple-events</key>
+	<array>
+		<string>com.apple.Notes</string>
+	</array>
+</dict>
+</plist>

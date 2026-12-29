@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>Когда приложение закрыто, iOS сама решает, когда его будить: интервал — это минимум, а не обещание.</string>
+			<key>Title</key>
+			<string>Проверка почты</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>900</string>
+			<key>Key</key>
+			<string>fetchInterval</string>
+			<key>Title</key>
+			<string>Проверять</string>
+			<key>Titles</key>
+			<array>
+				<string>Каждые 15 минут</string>
+				<string>Каждые 30 минут</string>
+				<string>Каждый час</string>
+				<string>Каждые 3 часа</string>
+				<string>Никогда</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>900</string>
+				<string>1800</string>
+				<string>3600</string>
+				<string>10800</string>
+				<string>0</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>notifyNewMail</string>
+			<key>Title</key>
+			<string>Уведомления о новой почте</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>quietNewsletters</string>
+			<key>Title</key>
+			<string>Рассылки без звука</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>badgeUnread</string>
+			<key>Title</key>
+			<string>Число непрочитанных на значке</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Push включается для каждого ящика отдельно: в приложении, на экране «Ящики». Здесь — только адрес сервера.</string>
+			<key>Title</key>
+			<string>Мгновенные уведомления</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>pushRelayURL</string>
+			<key>KeyboardType</key>
+			<string>URL</string>
+			<key>Title</key>
+			<string>Адрес push-сервера</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

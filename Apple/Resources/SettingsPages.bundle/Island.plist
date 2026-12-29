@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>Остров погаснет раньше, если нажать на него или открыть приложение.</string>
+			<key>Title</key>
+			<string>Сколько горит остров</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>120</string>
+			<key>Key</key>
+			<string>islandStaysRings</string>
+			<key>Title</key>
+			<string>Напоминания и события</string>
+			<key>Titles</key>
+			<array>
+				<string>30 секунд</string>
+				<string>1 минута</string>
+				<string>2 минуты</string>
+				<string>5 минут</string>
+				<string>10 минут</string>
+				<string>30 минут</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>30</string>
+				<string>60</string>
+				<string>120</string>
+				<string>300</string>
+				<string>600</string>
+				<string>1800</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>20</string>
+			<key>Key</key>
+			<string>islandStaysMail</string>
+			<key>Title</key>
+			<string>Письма</string>
+			<key>Titles</key>
+			<array>
+				<string>10 секунд</string>
+				<string>20 секунд</string>
+				<string>30 секунд</string>
+				<string>1 минута</string>
+				<string>2 минуты</string>
+				<string>5 минут</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>10</string>
+				<string>20</string>
+				<string>30</string>
+				<string>60</string>
+				<string>120</string>
+				<string>300</string>
+			</array>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Выключенные строки не показываются. В заметках можно писать, например, преподавателя и аудиторию.</string>
+			<key>Title</key>
+			<string>Что показывать</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.show.title</string>
+			<key>Title</key>
+			<string>Название</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.show.time</string>
+			<key>Title</key>
+			<string>Время</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.show.place</string>
+			<key>Title</key>
+			<string>Место</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.show.notes</string>
+			<key>Title</key>
+			<string>Заметки</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>island.show.calendar</string>
+			<key>Title</key>
+			<string>Календарь</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>2</string>
+			<key>Key</key>
+			<string>island.titleLines</string>
+			<key>Title</key>
+			<string>Строк в названии</string>
+			<key>Titles</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>2</string>
+			<key>Key</key>
+			<string>island.placeLines</string>
+			<key>Title</key>
+			<string>Строк в месте</string>
+			<key>Titles</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>3</string>
+			<key>Key</key>
+			<string>island.notesLines</string>
+			<key>Title</key>
+			<string>Строк в заметках</string>
+			<key>Titles</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+				<string>5</string>
+				<string>6</string>
+				<string>7</string>
+				<string>8</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+				<string>5</string>
+				<string>6</string>
+				<string>7</string>
+				<string>8</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>calendar</string>
+			<key>Key</key>
+			<string>island.tint</string>
+			<key>Title</key>
+			<string>Цвет</string>
+			<key>Titles</key>
+			<array>
+				<string>По календарю</string>
+				<string>Синий</string>
+				<string>Зелёный</string>
+				<string>Бирюзовый</string>
+				<string>Фиолетовый</string>
+				<string>Розовый</string>
+				<string>Оранжевый</string>
+				<string>Красный</string>
+				<string>Белый</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>calendar</string>
+				<string>blue</string>
+				<string>green</string>
+				<string>teal</string>
+				<string>purple</string>
+				<string>pink</string>
+				<string>orange</string>
+				<string>red</string>
+				<string>white</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Маленький остров</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>icon</string>
+			<key>Key</key>
+			<string>island.leading</string>
+			<key>Title</key>
+			<string>Слева</string>
+			<key>Titles</key>
+			<array>
+				<string>Значок</string>
+				<string>Цветная точка</string>
+				<string>Буквы названия</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>icon</string>
+				<string>dot</string>
+				<string>letters</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>countdown</string>
+			<key>Key</key>
+			<string>island.trailing</string>
+			<key>Title</key>
+			<string>Справа</string>
+			<key>Titles</key>
+			<array>
+				<string>Отсчёт времени</string>
+				<string>Время начала</string>
+				<string>Ничего</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>countdown</string>
+				<string>startTime</string>
+				<string>nothing</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.seconds</string>
+			<key>Title</key>
+			<string>Секунды в маленьком острове</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.captions</string>
+			<key>Title</key>
+			<string>Подписи у таймера</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>island.progress</string>
+			<key>Title</key>
+			<string>Полоса прогресса</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

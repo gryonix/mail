@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Title</key>
+			<string>Календарь</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>details</string>
+			<key>Key</key>
+			<string>calendarMode</string>
+			<key>Title</key>
+			<string>Вид месяца</string>
+			<key>Titles</key>
+			<array>
+				<string>Компактный</string>
+				<string>Стопкой</string>
+				<string>Подробно</string>
+				<string>Список</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>compact</string>
+				<string>stacked</string>
+				<string>details</string>
+				<string>list</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>day</string>
+			<key>Key</key>
+			<string>calendarDayStyle</string>
+			<key>Title</key>
+			<string>Вид дня</string>
+			<key>Titles</key>
+			<array>
+				<string>День</string>
+				<string>Несколько дней</string>
+				<string>Список</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>day</string>
+				<string>multi</string>
+				<string>list</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>calendarShowDeclined</string>
+			<key>Title</key>
+			<string>Показывать отклонённые</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>calendarWeekNumbers</string>
+			<key>Title</key>
+			<string>Номера недель</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>60</string>
+			<key>Key</key>
+			<string>newEventMinutes</string>
+			<key>Title</key>
+			<string>Длительность нового события</string>
+			<key>Titles</key>
+			<array>
+				<string>30 минут</string>
+				<string>1 час</string>
+				<string>1,5 часа</string>
+				<string>2 часа</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>30</string>
+				<string>60</string>
+				<string>90</string>
+				<string>120</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Утренний обзор</string>
+			<key>FooterText</key>
+			<string>Одно уведомление утром: события дня, напоминания и письма, которые ждут вашего ответа. «Когда я встаю»: приложение запоминает, когда вы начинаете день, и подстраивается под будни, выходные и время года. Это остаётся на устройстве.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Время</string>
+			<key>Key</key>
+			<string>dayBriefTime</string>
+			<key>DefaultValue</key>
+			<string>-1</string>
+			<key>Titles</key>
+			<array>
+				<string>Никогда</string>
+				<string>Когда я встаю</string>
+				<string>5:00</string>
+				<string>5:30</string>
+				<string>6:00</string>
+				<string>6:30</string>
+				<string>7:00</string>
+				<string>7:30</string>
+				<string>8:00</string>
+				<string>8:30</string>
+				<string>9:00</string>
+				<string>9:30</string>
+				<string>10:00</string>
+				<string>10:30</string>
+				<string>11:00</string>
+			</array>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>-1</string>
+				<string>300</string>
+				<string>330</string>
+				<string>360</string>
+				<string>390</string>
+				<string>420</string>
+				<string>450</string>
+				<string>480</string>
+				<string>510</string>
+				<string>540</string>
+				<string>570</string>
+				<string>600</string>
+				<string>630</string>
+				<string>660</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTitleValueSpecifier</string>
+			<key>Title</key>
+			<string>Обычно по будням</string>
+			<key>Key</key>
+			<string>wakeWorkdays</string>
+			<key>DefaultValue</key>
+			<string>—</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTitleValueSpecifier</string>
+			<key>Title</key>
+			<string>Обычно по выходным</string>
+			<key>Key</key>
+			<string>wakeWeekend</string>
+			<key>DefaultValue</key>
+			<string>—</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Обзор после будильника</string>
+			<key>FooterText</key>
+			<string>Чтобы обзор приходил через 5 минут после будильника: приложение «Команды» → «Автоматизация» → «Будильник» → «Остановлен», запуск без подтверждения, действие «Сводка после будильника» из Mail.</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>За два часа до начала приходит уведомление, из которого билет открывается в Wallet.</string>
+			<key>SupportedUserInterfaceIdioms</key>
+			<array>
+				<string>Phone</string>
+			</array>
+			<key>Title</key>
+			<string>Билеты</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>ticketNotice</string>
+			<key>SupportedUserInterfaceIdioms</key>
+			<array>
+				<string>Phone</string>
+			</array>
+			<key>Title</key>
+			<string>Билет под рукой</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Уведомление, когда новое письмо переносит или отменяет событие, которое уже есть в календаре.</string>
+			<key>Title</key>
+			<string>Перенос и отмена</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>changeNotice</string>
+			<key>Title</key>
+			<string>Сообщать о переносе и отмене</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать.</string>
+			<key>Title</key>
+			<string>Дни рождения</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>birthdayNotice</string>
+			<key>Title</key>
+			<string>Напомнить поздравить</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Показывать события календаря в Dynamic Island. Включается для каждого календаря отдельно: Календари → значок «i» → Dynamic Island. Чтобы остров появлялся и при закрытом приложении, нужен push-сервер (его адрес — в настройках Mail).</string>
+			<key>Title</key>
+			<string>Dynamic Island</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>liveIslandEnabled</string>
+			<key>Title</key>
+			<string>События в Dynamic Island</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

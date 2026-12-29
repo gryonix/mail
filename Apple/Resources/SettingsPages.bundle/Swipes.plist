@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>Первое действие срабатывает, если смахнуть строку до конца.</string>
+			<key>Title</key>
+			<string>Смахивание вправо</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>read</string>
+			<key>Key</key>
+			<string>swipeLeading1</string>
+			<key>Title</key>
+			<string>Первое</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>flag</string>
+			<key>Key</key>
+			<string>swipeLeading2</string>
+			<key>Title</key>
+			<string>Второе</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>none</string>
+			<key>Key</key>
+			<string>swipeLeading3</string>
+			<key>Title</key>
+			<string>Третье</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Первое действие срабатывает, если смахнуть строку до конца.</string>
+			<key>Title</key>
+			<string>Смахивание влево</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>delete</string>
+			<key>Key</key>
+			<string>swipeTrailing1</string>
+			<key>Title</key>
+			<string>Первое</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>archive</string>
+			<key>Key</key>
+			<string>swipeTrailing2</string>
+			<key>Title</key>
+			<string>Второе</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>none</string>
+			<key>Key</key>
+			<string>swipeTrailing3</string>
+			<key>Title</key>
+			<string>Третье</string>
+			<key>Titles</key>
+			<array>
+				<string>Ничего</string>
+				<string>Прочитано / не прочитано</string>
+				<string>Флажок</string>
+				<string>В архив</string>
+				<string>В спам</string>
+				<string>Удалить</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>none</string>
+				<string>read</string>
+				<string>flag</string>
+				<string>archive</string>
+				<string>junk</string>
+				<string>delete</string>
+			</array>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Title</key>
+			<string>Создание письма</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>alwaysBccMyself</string>
+			<key>Title</key>
+			<string>Всегда отправлять копию мне</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>Sentences</string>
+			<key>AutocorrectionType</key>
+			<string>Default</string>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>signature</string>
+			<key>KeyboardType</key>
+			<string>Alphabet</string>
+			<key>Title</key>
+			<string>Подпись</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>AutocapitalizationType</key>
+			<string>None</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>markedDomains</string>
+			<key>KeyboardType</key>
+			<string>URL</string>
+			<key>Title</key>
+			<string>Отмечать адреса вне доменов</string>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>quoteLevelButton</string>
+			<key>Title</key>
+			<string>Кнопка уровня цитаты</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>whenRecipients</string>
+			<key>Key</key>
+			<string>attachmentsInReplies</string>
+			<key>Title</key>
+			<string>Вложения в ответах</string>
+			<key>Titles</key>
+			<array>
+				<string>Никогда</string>
+				<string>Всегда</string>
+				<string>При добавлении получателей</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>never</string>
+				<string>always</string>
+				<string>whenRecipients</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>addLinkPreviews</string>
+			<key>Title</key>
+			<string>Превью ссылок в письме</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Пока идёт отсчёт, приложение должно оставаться открытым: если его свернуть, письмо уйдёт, когда вы вернётесь.</string>
+			<key>Title</key>
+			<string>Отправка</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>0</string>
+			<key>Key</key>
+			<string>undoSendDelay</string>
+			<key>Title</key>
+			<string>Отмена отправки</string>
+			<key>Titles</key>
+			<array>
+				<string>Выключена</string>
+				<string>10 секунд</string>
+				<string>20 секунд</string>
+				<string>30 секунд</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>10</string>
+				<string>20</string>
+				<string>30</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>sentSound</string>
+			<key>Title</key>
+			<string>Звук отправки</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Для адресов, у которых есть сертификат: он добавляется на странице ящика в приложении. Тема письма не шифруется.</string>
+			<key>Title</key>
+			<string>Подпись и шифрование (S/MIME)</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>signLetters</string>
+			<key>Title</key>
+			<string>Подписывать письма</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>encryptLetters</string>
+			<key>Title</key>
+			<string>Шифровать, когда можно</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
+</dict>
+</plist>

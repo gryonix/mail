@@ -1,0 +1,4 @@
+# TLS in front of the relay. Put the name in DNS (A record to this server) first.
+mailpush.example.com {
+	reverse_proxy 127.0.0.1:8490
+}

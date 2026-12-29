@@ -1,0 +1,25 @@
+[Unit]
+Description=gryonixMail push relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/gryonixmailpushd
+Environment=GMP_DATA_DIR=/var/lib/gryonixmailpushd
+Environment=GMP_LISTEN=127.0.0.1:8490
+EnvironmentFile=/etc/gryonixmailpushd/env
+User=gryonixmailpush
+Group=gryonixmailpush
+StateDirectory=gryonixmailpushd
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/gryonixmailpushd
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["gryonixmailcore"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+# The library goes into the app whole, so the compiler may look across all of it:
+# less code kept, faster parsing and search. Panics still unwind, because the
+# bindings turn a panic into an error instead of closing the app.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Pushes from whoever tells of new mail (see PushRoute in Bells.swift).
+	     Nothing is received unless the person turns push on for a mailbox. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- Its own group stays the default (mailbox passwords); the shared one
+	     holds only the keys that decrypt push notifications. -->
+	<!-- To be offered in Settings ▸ Apps ▸ Default Apps ▸ Email, iOS needs the
+	     entitlement below, and Apple hands it out only on request (a Default Mail
+	     App request from the developer account; the App ID then gets the capability).
+	     Adding it before that breaks signing, so it stays commented out until Apple
+	     has granted it. Everything else — handling mailto: links — is already in.
+	<key>com.apple.developer.mail-client</key>
+	<true/>
+	-->
+	<!-- Reminders come through a Focus, as those of Apple's Reminders do. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+	<!-- A picture of its own on the notification of a reminder or an event (NoticeIcon.swift). -->
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
+	<!-- iCloud, when turned on in the Settings app: settings and signatures in the
+	     key-value store, the app's own calendars and lists as files in iCloud Drive. -->
+	<!-- iCloud Drive: the container iCloud.com.skaymer.gryonixmail, ticked for the App ID. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array><string>iCloud.com.skaymer.gryonixmail</string></array>
+	<key>com.apple.developer.icloud-services</key>
+	<array><string>CloudDocuments</string><string>CloudKit</string></array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array><string>iCloud.com.skaymer.gryonixmail</string></array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.skaymer.gryonixmail</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.skaymer.gryonixmail</string>
+		<string>$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared</string>
+	</array>
+</dict>
+</plist>
