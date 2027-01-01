@@ -1,11 +1,20 @@
 import SwiftUI
 
 /// What the Reminders screen can show: a smart list, or one list.
-enum ReminderTarget: Hashable {
+enum ReminderTarget: Hashable, Codable {
     case smart(SmartList)
     case list(String)
     /// "Recently Deleted": the reminders deleted in the last 30 days.
     case deleted
+
+    /// How another device is told of it.
+    var handoffID: String {
+        switch self {
+        case .smart(let s): s.rawValue
+        case .list(let id): id
+        case .deleted: ""
+        }
+    }
 
     /// The key its sort and its "show completed" are kept under.
     var key: String {
@@ -32,11 +41,16 @@ struct RemindersScreen: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Folding an iPhone Duo, the system first puts the columns together itself. Pages changed in the middle of that were stuck.
     @State private var wide: Bool?
+    @AppStorage(SideBar.key) private var hasSideBar = false
     #endif
     @State private var model = RemindersStore.shared
     @State private var path: [ReminderTarget] = []
     @State private var selection: ReminderTarget? = .smart(.today)
     @State private var editingList: ReminderListEditing?
+    /// The list that was left open has been looked for.
+    @State private var returned = false
+    /// Over the calendar it is a visit, not the section.
+    private var keepsPlace: Bool { inTab || embedded }
 
     #if os(macOS)
     private var sidebar: Binding<NavigationSplitViewVisibility> { MacSidebar.shared.visibility() }
@@ -50,7 +64,8 @@ struct RemindersScreen: View {
         #if os(macOS)
         true
         #else
-        wide ?? (sizeClass == .regular)
+        // As in the notes: a page of the phone's bar may be told for a moment that it is wide (`WholeBar`).
+        (wide ?? (sizeClass == .regular)) && (hasSideBar || UIDevice.current.userInterfaceIdiom == .pad)
         #endif
     }
 
@@ -83,7 +98,7 @@ struct RemindersScreen: View {
                     ReminderHome(embedded: embedded || inTab, selection: nil, open: { path.append($0) }, editList: { editingList = $0 },
                                  newReminder: newReminder, close: { if let close { close() } else { dismiss() } })
                         .navigationDestination(for: ReminderTarget.self) { target in
-                            ReminderPage(target: target, editList: { editingList = $0 })
+                            ReminderPage(target: target, editList: { editingList = $0 }).grown("list|\(target)")
                         }
                 }
             }
@@ -91,8 +106,12 @@ struct RemindersScreen: View {
         #if os(iOS)
         .modifier(SettledWidth(wide: $wide))
         #endif
+        .modifier(WaitsForPlace(on: !model.loaded && model.pendingOpen != nil || keepsPlace && !returned && KeptPlace.read("reminders", Kept.self)?.target != nil))
         .environment(\.remindersOverTabs, close != nil || inTab)
         .task { await model.reload() }
+        .onAppear { comeBack() }
+        .onChange(of: Kept(target: split ? selection : path.last)) { _, now in if returned && keepsPlace { KeptPlace.write("reminders", now) } }
+        .onChange(of: KeptPlace.shared.left["reminders"]) { if keepsPlace { path = []; selection = .smart(.today) } }
         .sheet(item: $editingList) { which in
             switch which {
             case .new: ReminderListEditor(list: nil)
@@ -106,7 +125,18 @@ struct RemindersScreen: View {
         } message: { Text(model.notice ?? "") }
         .onChange(of: model.pendingOpen, initial: true) { _, id in openPending(id) }
         .onChange(of: model.wish, initial: true) { _, wish in openWish(wish) }
-        .onChange(of: model.loaded) { _, _ in openPending(model.pendingOpen) }
+        .onChange(of: model.loaded) { _, _ in comeBack(); openPending(model.pendingOpen) }
+    }
+
+    private struct Kept: Codable, Equatable { var target: ReminderTarget? }
+
+    /// The list that was open when the section was last left.
+    private func comeBack() {
+        guard keepsPlace, model.loaded, !returned else { return }
+        returned = true
+        guard model.pendingOpen == nil, model.wish == nil, path.isEmpty, let to = KeptPlace.read("reminders", Kept.self)?.target else { return }
+        if case .list(let id) = to, model.list(id) == nil { return }
+        withTransaction(\.disablesAnimations, true) { selection = to; if !split { path = [to] } }
     }
 
     /// The open list is there no more: deleted, or switched off.
@@ -142,6 +172,7 @@ struct RemindersScreen: View {
         switch wish {
         case .newList: editingList = .new
         case .show(let smart): open(.smart(smart))
+        case .list(let id): open(.list(id))
         }
     }
 
@@ -153,6 +184,9 @@ struct RemindersScreen: View {
         #endif
         model.pendingOpen = nil
         model.detailRequest = r.id
+        #if os(iOS)
+        if MailStore.shared.isArriving { Arrival.still() }
+        #endif
         open(.list(r.listKey))
     }
 }
@@ -246,7 +280,7 @@ struct ReminderHome: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if !embedded {
             ToolbarItem(placement: .cancellationAction) {
-                Button(role: .close) { close() }.accessibilityLabel("Закрыть")
+                CloseButton { close() }.accessibilityLabel("Закрыть")
             }
         }
         if searching {
@@ -255,14 +289,14 @@ struct ReminderHome: View {
             }
         } else if editing {
             ToolbarItem(placement: .primaryAction) {
-                Button(role: .confirm) { withAnimation(.smooth(duration: 0.25)) { editing = false } }
+                ConfirmButton { withAnimation(.smooth(duration: 0.25)) { editing = false } }
                     .accessibilityLabel("Готово")
             }
         } else {
             ToolbarItem(placement: .primaryAction) {
                 Button { editList(.new) } label: { Label("Добавить список", systemImage: "text.badge.plus") }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 Button("Изменить") { withAnimation(.smooth(duration: 0.25)) { editing = true } }
             }
@@ -281,11 +315,11 @@ struct ReminderHome: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(model.visibleSmart) { smart in
-                            SmartTile(smart: smart, count: model.count(smart), selected: selection == .smart(smart)) { open(.smart(smart)) }
+                            SmartTile(smart: smart, count: model.count(smart), selected: selection == .smart(smart)) { open(.smart(smart)) }.grows("list|\(ReminderTarget.smart(smart))", corner: 20)
                         }
                         // Lists pinned on top, as tiles beside the smart lists.
                         ForEach(pinnedLists) { list in
-                            ListTile(list: list, count: model.count(list), selected: selection == .list(list.id)) { open(.list(list.id)) }
+                            ListTile(list: list, count: model.count(list), selected: selection == .list(list.id)) { open(.list(list.id)) }.grows("list|\(ReminderTarget.list(list.id))", corner: 20)
                                 .contextMenu { listMenu(list) }
                         }
                     }
@@ -293,7 +327,7 @@ struct ReminderHome: View {
                         Text(group.title).font(.title2.weight(.bold)).padding(.top, 18).padding(.leading, 16)
                         VStack(spacing: 0) {
                             ForEach(Array(group.lists.enumerated()), id: \.element.id) { i, list in
-                                Button { open(.list(list.id)) } label: { listRow(list) }
+                                Button { open(.list(list.id)) } label: { listRow(list).grows("list|\(ReminderTarget.list(list.id))") }
                                     .buttonStyle(.plain)
                                     .contextMenu { listMenu(list) }
                                 if i < group.lists.count - 1 { Divider().padding(.leading, 64) }
@@ -345,7 +379,7 @@ struct ReminderHome: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .glassEffect(.regular, in: .capsule)
+        .frosted(.regular, in: .capsule)
     }
 
     /// Without access to the system's Reminders, iCloud lists can't show; say so and lead to Settings.
@@ -453,7 +487,7 @@ struct ReminderHome: View {
     private var editor: some View {
         List {
             Section {
-                ForEach(SmartList.allCases) { smart in
+                ForEach(SmartList.allCases.filter { $0 != .urgent || Newer.system }) { smart in
                     let shown = !model.hiddenSmart.contains(smart.rawValue)
                     Button {
                         Haptics.play(.selection)
@@ -759,7 +793,7 @@ struct AddReminderButton: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .frosted(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -791,7 +825,7 @@ private struct ReminderSearchResults: View {
                 }
             }
         }
-        .sheet(item: $editing) { r in ReminderEditorSheet(draft: r) { editing = nil } }
+        .sheet(item: $editing) { r in ReminderEditorSheet(draft: r) { editing = nil }.grown(Grow.reminder(r)) }
     }
 }
 
@@ -850,10 +884,10 @@ struct ReminderListEditor: View {
             .navigationTitle(list == nil ? "Новый список" : "Информация о списке")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.accessibilityLabel("Отмена") }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() }.accessibilityLabel("Отмена") }
                 if !fromTemplates {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) { Task { await save() } }
+                        ConfirmButton { Task { await save() } }
                             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                             .accessibilityLabel("Готово")
                     }

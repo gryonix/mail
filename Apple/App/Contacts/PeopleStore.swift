@@ -92,7 +92,7 @@ enum PeopleSettings {
 }
 
 /// What the lists of the section show.
-enum PeoplePlace: Hashable, Identifiable {
+enum PeoplePlace: Hashable, Identifiable, Codable {
     case all, account(String), group(String)
     var id: Self { self }
 }

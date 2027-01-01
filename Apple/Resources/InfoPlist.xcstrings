@@ -525,169 +525,169 @@
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Времето за път до мястото на събитието се изчислява от Apple Карти от мястото, където сте сега. Местоположението не се изпраща и не се пази. Напомнянията по място също ползват местоположението."
+            "value": "Напомнянията за място идват, когато пристигнете или си тръгнете. Времето за път до събитие се изчислява от Apple Карти от мястото, където сте сега. Разработчикът никога не получава местоположението ви."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Doba cesty na místo události se počítá v Apple Mapách z místa, kde právě jste. Poloha se nikam neodesílá ani neukládá. Připomenutí podle místa polohu také používají."
+            "value": "Připomínky na místě se ozvou, když přijdete nebo odejdete. Dobu cesty na událost počítají Apple Mapy z místa, kde právě jste. Vývojář vaši polohu nikdy nedostane."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transporttiden til begivenhedens sted beregnes af Apple Kort fra der, hvor du er nu. Placeringen sendes ikke og gemmes ikke. Stedbaserede påmindelser bruger også din placering."
+            "value": "Påmindelser på et sted kommer, når du ankommer eller går. Rejsetiden til en begivenhed beregnes af Apple Kort fra, hvor du er nu. Udvikleren modtager aldrig din placering."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Wegzeit zum Ort des Ereignisses berechnet Apple Karten von deinem aktuellen Standort aus. Der Standort wird weder gesendet noch gespeichert. Ortsbasierte Erinnerungen nutzen den Standort ebenfalls."
+            "value": "Erinnerungen an einem Ort melden sich, wenn du ankommst oder gehst. Die Wegzeit zu einem Termin berechnet Apple Karten von deinem jetzigen Standort aus. Der Entwickler erhält deinen Standort nie."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ο χρόνος μετακίνησης ως τον τόπο του συμβάντος υπολογίζεται από τους Χάρτες Apple από το σημείο όπου βρίσκεστε. Η τοποθεσία δεν αποστέλλεται ούτε αποθηκεύεται. Οι υπενθυμίσεις τοποθεσίας χρησιμοποιούν επίσης την τοποθεσία."
+            "value": "Οι υπενθυμίσεις για ένα μέρος έρχονται όταν φτάνετε ή φεύγετε. Ο χρόνος διαδρομής προς ένα γεγονός υπολογίζεται από τους Χάρτες Apple από εκεί που βρίσκεστε τώρα. Ο προγραμματιστής δεν λαμβάνει ποτέ την τοποθεσία σας."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Travel time to an event's place is calculated by Apple Maps from where you are now. Your location is neither sent anywhere nor stored. Location reminders use it too."
+            "value": "Reminders at a place ring when you arrive or leave. Travel time to an event is calculated by Apple Maps from where you are now. The developer never receives your location."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Mapas calcula el tiempo de trayecto hasta el lugar del evento desde donde estás ahora. La ubicación no se envía ni se guarda. Los recordatorios por ubicación también la usan."
+            "value": "Los recordatorios de un lugar avisan cuando llegas o te vas. Mapas de Apple calcula el tiempo de viaje a un evento desde donde estás. El desarrollador nunca recibe tu ubicación."
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sõiduaja sündmuse kohta arvutab Apple Kaardid sinu praegusest asukohast. Asukohta ei saadeta ega salvestata. Asukohapõhised meeldetuletused kasutavad seda samuti."
+            "value": "Kohaga seotud meeldetuletused tulevad, kui saabud või lahkud. Teekonna aja sündmuseni arvutab Apple’i Kaardid sinu praegusest asukohast. Arendaja ei saa sinu asukohta kunagi."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Kartat laskee matka-ajan tapahtuman paikkaan nykyisestä sijainnistasi. Sijaintia ei lähetetä eikä tallenneta. Myös sijaintimuistutukset käyttävät sitä."
+            "value": "Paikkaan sidotut muistutukset tulevat, kun saavut tai lähdet. Matka-ajan tapahtumaan laskevat Applen Kartat siitä, missä olet nyt. Kehittäjä ei koskaan saa sijaintiasi."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plans d’Apple calcule le temps de trajet jusqu’au lieu de l’événement depuis votre position actuelle. La position n’est ni envoyée ni conservée. Les rappels de lieu l'utilisent aussi."
+            "value": "Les rappels liés à un lieu sonnent quand vous arrivez ou partez. Le temps de trajet jusqu’à un événement est calculé par Plans d’Apple depuis l’endroit où vous êtes. Le développeur ne reçoit jamais votre position."
           }
         },
         "ga": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ríomhann Apple Maps an t-am taistil go dtí áit an imeachta ón áit ina bhfuil tú anois. Ní sheoltar ná ní stóráiltear do shuíomh. Úsáideann meabhrúcháin suímh é freisin."
+            "value": "Tagann meabhrúcháin áite nuair a shroicheann tú nó a fhágann tú. Ríomhann Apple Maps an t-am taistil chuig imeacht ón áit a bhfuil tú anois. Ní fhaigheann an forbróir do shuíomh riamh."
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vrijeme putovanja do mjesta događaja izračunavaju Apple Karte od mjesta gdje se sada nalazite. Lokacija se nigdje ne šalje niti sprema. Podsjetnici prema lokaciji također je koriste."
+            "value": "Podsjetnici na mjestu javljaju se kad stignete ili odete. Vrijeme puta do događaja računaju Apple Karte od mjesta na kojem ste sada. Razvojni programer nikad ne prima vašu lokaciju."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Az esemény helyszínéig tartó utazási időt az Apple Térképek számolja ki a jelenlegi helyedről. A helyadat nem kerül elküldésre és nem tárolódik. A helyalapú emlékeztetők is használják."
+            "value": "A helyhez kötött emlékeztetők érkezéskor vagy távozáskor jeleznek. Az eseményig tartó utazási időt az Apple Térképek számítja ki onnan, ahol most van. A fejlesztő soha nem kapja meg a helyzetét."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il tempo di percorrenza fino al luogo dell’evento è calcolato da Apple Mappe dalla tua posizione attuale. La posizione non viene inviata né salvata. Anche i promemoria di luogo la usano."
+            "value": "I promemoria legati a un luogo avvisano quando arrivi o te ne vai. Il tempo di viaggio verso un evento è calcolato da Mappe di Apple da dove sei ora. Lo sviluppatore non riceve mai la tua posizione."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "イベントの場所までの移動時間は、現在地から Apple マップで計算されます。位置情報は送信も保存もされません。 場所のリマインダーも位置情報を使います。"
+            "value": "場所のリマインダーは、到着時または出発時にお知らせします。予定までの移動時間は、現在地をもとにAppleマップが計算します。開発者が位置情報を受け取ることはありません。"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelionės laiką iki įvykio vietos apskaičiuoja Apple Žemėlapiai nuo jūsų dabartinės vietos. Vieta niekur nesiunčiama ir nesaugoma. Vietos priminimai taip pat ją naudoja."
+            "value": "Su vieta susiję priminimai ateina, kai atvykstate arba išvykstate. Kelionės laiką iki įvykio apskaičiuoja „Apple“ žemėlapiai nuo ten, kur esate dabar. Kūrėjas niekada negauna jūsų buvimo vietos."
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceļa laiku līdz notikuma vietai aprēķina Apple Kartes no jūsu pašreizējās atrašanās vietas. Atrašanās vieta netiek ne sūtīta, ne glabāta. To izmanto arī vietas atgādinājumi."
+            "value": "Atgādinājumi par vietu pienāk, kad ierodaties vai dodaties prom. Ceļa laiku līdz notikumam aprēķina Apple Kartes no jūsu pašreizējās vietas. Izstrādātājs nekad nesaņem jūsu atrašanās vietu."
           }
         },
         "mt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il-ħin tal-ivvjaġġar għall-post tal-avveniment jiġi kkalkulat minn Apple Maps mill-post fejn int issa. Il-post la jintbagħat u lanqas jinħażen. It-tfakkiriet tal-post jużawha wkoll."
+            "value": "It-tfakkiriet marbuta ma’ post jaslu meta tasal jew titlaq. Il-ħin tal-vjaġġ sa avveniment jinħadem minn Apple Maps minn fejn qiegħed issa. L-iżviluppatur qatt ma jirċievi l-post tiegħek."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De reistijd naar de plaats van de activiteit wordt door Apple Kaarten berekend vanaf waar je nu bent. Je locatie wordt niet verstuurd of bewaard. Locatieherinneringen gebruiken deze ook."
+            "value": "Herinneringen op een plek klinken als je aankomt of weggaat. De reistijd naar een afspraak wordt door Apple Kaarten berekend vanaf waar je nu bent. De ontwikkelaar krijgt je locatie nooit."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Czas podróży do miejsca wydarzenia oblicza Apple Mapy od miejsca, w którym jesteś. Lokalizacja nie jest nigdzie wysyłana ani zapisywana. Przypomnienia o miejscu również z niej korzystają."
+            "value": "Przypomnienia o miejscu pojawiają się, gdy przybywasz lub wychodzisz. Czas dojazdu na wydarzenie obliczają Mapy Apple z miejsca, w którym teraz jesteś. Twórca aplikacji nigdy nie otrzymuje Twojego położenia."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "O tempo de viagem até ao local do evento é calculado pela Apple Mapas a partir de onde está agora. A localização não é enviada nem guardada. Os lembretes de local também a usam."
+            "value": "Os lembretes de um local avisam quando chega ou sai. O tempo de viagem até um evento é calculado pelos Mapas da Apple a partir de onde está. O programador nunca recebe a sua localização."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timpul de deplasare până la locul evenimentului este calculat de Apple Hărți de unde vă aflați acum. Locația nu este trimisă și nici păstrată. Și mementourile de loc o folosesc."
+            "value": "Mementourile legate de un loc sună când ajungeți sau plecați. Durata drumului până la un eveniment este calculată de Hărți Apple de unde vă aflați acum. Dezvoltatorul nu primește niciodată locația dvs."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Время в пути до места события считается Apple Картами от того места, где вы сейчас. Напоминания по месту тоже её используют. Геопозиция никуда не отправляется и не сохраняется."
+            "value": "Напоминания по месту приходят, когда вы прибываете или уходите. Время в пути до события считается Apple Картами от того места, где вы сейчас. Разработчик вашу геопозицию не получает."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Čas cesty na miesto udalosti počítajú Apple Mapy z miesta, kde práve ste. Poloha sa nikam neodosiela ani neukladá. Pripomienky podľa miesta ju tiež používajú."
+            "value": "Pripomienky na mieste sa ozvú, keď prídete alebo odídete. Čas cesty na udalosť počítajú Apple Mapy z miesta, kde práve ste. Vývojár vašu polohu nikdy nedostane."
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Čas potovanja do kraja dogodka izračunajo Apple Zemljevidi od mesta, kjer ste zdaj. Lokacija se nikamor ne pošilja in ne shranjuje. Uporabljajo jo tudi opomniki za lokacijo."
+            "value": "Opomniki na kraju se oglasijo, ko prispete ali odidete. Čas poti do dogodka izračunajo Applovi Zemljevidi od tam, kjer ste zdaj. Razvijalec vaše lokacije nikoli ne prejme."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restiden till händelsens plats beräknas av Apple Kartor från där du är nu. Platsen skickas inte någonstans och sparas inte. Platspåminnelser använder den också."
+            "value": "Påminnelser på en plats kommer när du anländer eller går. Restiden till en händelse räknas ut av Apple Kartor från där du är nu. Utvecklaren får aldrig din plats."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Час у дорозі до місця події рахують Apple Карти від того місця, де ви зараз. Геопозиція нікуди не надсилається і не зберігається. Нагадування за місцем теж її використовують."
+            "value": "Нагадування за місцем надходять, коли ви прибуваєте або йдете. Час у дорозі до події рахують Apple Карти від місця, де ви зараз. Розробник вашу геопозицію не отримує."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "前往日程地点的行程时间由 Apple 地图根据你当前所在位置计算。位置不会被发送或保存。 位置提醒也会使用它。"
+            "value": "地点提醒会在您到达或离开时通知您。前往日程地点的路程时间由 Apple 地图根据您当前的位置计算。开发者不会收到您的位置信息。"
           }
         }
       }

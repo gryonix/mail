@@ -102,7 +102,7 @@ private struct PeopleList: View {
                     .overlay(alignment: .top) { Divider() }
                     #else
                     .frame(width: min(380, geo.size.width - 32), height: min(CGFloat(search.found.count) * 44 + 12, 280))
-                    .glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
+                    .frosted(.regular, in: .rect(cornerRadius: 14, style: .continuous))
                     .padding(.leading, 16)
                     #endif
                     .offset(y: top)

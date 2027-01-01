@@ -55,7 +55,7 @@ struct NoteMover: View {
             }
             .navigationTitle("Выберите папку")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() }.tint(.primary) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() }.tint(.primary) } }
             .sheet(item: $form) { NoteFolderForm(start: $0, made: move) }
         }
         .tint(.notes)
@@ -82,7 +82,7 @@ struct NoteFolderMover: View {
             }
             .navigationTitle("Переместить папку")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() }.tint(.primary) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() }.tint(.primary) } }
         }
         .tint(.notes)
         #if os(iOS)
@@ -127,8 +127,8 @@ struct NoteFolderForm: View {
             .navigationTitle(old == nil ? (smart ? "Новая смарт-папка" : "Новая папка") : smart ? "Изменить смарт-папку" : "Переименовать папку")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm, action: save).disabled(!ready) }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton(action: save).disabled(!ready) }
             }
         }
         .tint(.notes)
@@ -279,7 +279,7 @@ struct NoteTagSheet: View {
             .navigationTitle("Теги").inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { add(); dismiss(); if changed { done() } }.tint(.notes)
+                    ConfirmButton { add(); dismiss(); if changed { done() } }.tint(.notes)
                 }
             }
         }

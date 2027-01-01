@@ -13,7 +13,7 @@ enum Motion {
     static var reduces: Bool {
         #if DEBUG
         // An animation without an end makes a UI test wait a minute at every step.
-        if UITest.server != nil { return true }
+        if UITest.server != nil, ProcessInfo.processInfo.environment["GM_UITEST_MOTION"] == nil { return true }
         #endif
         #if os(iOS)
         return UIAccessibility.isReduceMotionEnabled

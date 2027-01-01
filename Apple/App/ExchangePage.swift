@@ -42,6 +42,10 @@ struct ExchangePage: View {
                     .disabled(people.count(.all) == 0)
             } header: { Text("Экспорт") }
             Section {
+                NavigationLink { BackupPage() } label: { ExchangeRow(title: String(localized: "Резервная копия"), note: String(localized: "Один файл под паролем"), symbol: "externaldrive", leads: false) }
+                    .accessibilityIdentifier("exchange.backup")
+            } footer: { Text("Возвращает то, что было удалено по ошибке, даже если удаление уже дошло до других устройств.") }
+            Section {
                 lasting("Календарь Apple", "calendar", CalendarStore.shared.useSystem) { on in
                     CalendarStore.shared.useSystem = on
                 }

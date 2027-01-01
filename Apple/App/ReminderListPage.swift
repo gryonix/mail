@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -105,8 +106,9 @@ struct ReminderListPage: View {
         .safeAreaInset(edge: .bottom) { if selecting { selectionBar } }
         .navigationTitle(platformTitle)
         .inlineNavigationTitle()
+        .handoff(section: "reminders", title: String(localized: "Напоминания"), id: target.handoffID, name: list?.title ?? "")
         .toolbar { if sectionShown { toolbar } }
-        .sheet(item: $detail) { r in ReminderEditorSheet(draft: r) { detail = nil } }
+        .sheet(item: $detail) { r in ReminderEditorSheet(draft: r) { detail = nil }.onScreen(SiriScreen.reminder(r.isNew ? "" : r.id)).grown(Grow.reminder(r)) }
         .confirmationDialog(String(localized: "Удалить «\(title)»?"), isPresented: $confirmDeleteList, titleVisibility: .visible) {
             Button("Удалить список", role: .destructive) {
                 guard let list else { return }
@@ -486,7 +488,7 @@ struct ReminderListPage: View {
         .labelStyle(.titleAndIcon)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .glassEffect(.regular, in: .capsule)
+        .frosted(.regular, in: .capsule)
         .padding(.horizontal, 16)
     }
 
@@ -495,13 +497,13 @@ struct ReminderListPage: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if selecting {
             ToolbarItem(placement: .primaryAction) {
-                Button(role: .confirm) { selecting = false; selected = [] }.accessibilityLabel("Готово")
+                ConfirmButton { selecting = false; selected = [] }.accessibilityLabel("Готово")
             }
         } else if editing != nil {
             ToolbarItem(placement: .primaryAction) { menu }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button(role: .confirm) { commit(); focus = nil }.tint(tint).accessibilityLabel("Готово")
+                ConfirmButton { commit(); focus = nil }.tint(tint).accessibilityLabel("Готово")
             }
         } else {
             #if os(macOS)
@@ -511,12 +513,12 @@ struct ReminderListPage: View {
                 if target != .smart(.completed) { sortMenu.menuIndicator(.hidden) }
                 if let list { completedButton(list) }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
                 if let list { infoButton(list) }
                 Button { commit(); selecting = true } label: { Label("Выбрать напоминания", systemImage: "checkmark.circle") }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
             #endif
             ToolbarItemGroup(placement: .primaryAction) {
                 menu
@@ -883,6 +885,10 @@ struct ReminderRowView: View {
     @State private var model = RemindersStore.shared
 
     var body: some View {
+        row.grows(Grow.reminder(reminder))
+    }
+
+    private var row: some View {
         HStack(alignment: .top, spacing: 12) {
             if selecting {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -934,7 +940,7 @@ struct ReminderRowView: View {
     }
 
     @ViewBuilder private var meta: some View {
-        let hasMeta = reminder.due != nil || reminder.place != nil || !reminder.tags.isEmpty || showList
+        let hasMeta = reminder.due != nil || !reminder.tags.isEmpty || showList
         if hasMeta {
             HStack(spacing: 6) {
                 // As Apple's smart lists: the list's name first, then the day.
@@ -951,17 +957,22 @@ struct ReminderRowView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                if let p = reminder.place {
-                    HStack(spacing: 3) {
-                        Image(systemName: "location.fill").font(.caption)
-                        Text(p.title.isEmpty ? String(localized: "Место") : p.title).lineLimit(1)
-                    }
-                    .foregroundStyle(.secondary)
-                }
                 ForEach(reminder.tags, id: \.self) { Text("#\($0)").foregroundStyle(.secondary) }
             }
             .font(.subheadline)
             .lineLimit(1)
+        }
+        if let p = reminder.place {
+            // As in Apple's Reminders: on a line of its own, and it says when it rings.
+            HStack(spacing: 6) {
+                Image(systemName: "mappin").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                    .frame(width: 22, height: 22).background(Circle().fill(.red))
+                (Text(p.leaving ? "При выходе" : "При прибытии").fontWeight(.semibold) + Text(verbatim: ": ")
+                    + Text(p.title.isEmpty ? String(localized: "Место") : p.title)).lineLimit(1)
+            }
+            .font(.subheadline)
+            .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
+            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 10, style: .continuous))
         }
     }
 }
@@ -1336,7 +1347,7 @@ struct ReminderChips: View {
                 }
             }
             Section {
-                Button { choosingPlace = true } label: { Label("Выбрать место…", systemImage: "ellipsis") }
+                Button { choosingPlace = true } label: { Label("Другое…", systemImage: "ellipsis") }
                 Button { managingPlaces = true } label: { Label("Мои места…", systemImage: "mappin.and.ellipse") }
             }
         } label: {
@@ -1405,7 +1416,7 @@ struct ChipLabel: View {
         .foregroundStyle(active ? tint : Color.primary)
         .padding(.horizontal, text == nil ? 0 : 12)
         .frame(minWidth: 36, minHeight: 36)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .frosted(.regular.interactive(), in: .capsule)
         .contentShape(Capsule())
     }
 }
@@ -1424,7 +1435,7 @@ struct ReminderPickerSheet<Content: View>: View {
                 .inlineNavigationTitle()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) { dismiss() }.accessibilityLabel("Готово")
+                        ConfirmButton { dismiss() }.accessibilityLabel("Готово")
                     }
                 }
         }

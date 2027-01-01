@@ -84,6 +84,36 @@
 			<key>DefaultValue</key>
 			<true/>
 			<key>Key</key>
+			<string>showCategories</string>
+			<key>Title</key>
+			<string>Показывать категории</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>categoriesOnPanel</string>
+			<key>Title</key>
+			<string>Категории в стиле Liquid Glass</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>headerBlurred</string>
+			<key>Title</key>
+			<string>Размытый фон шапки</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
 			<string>showContactPhotos</string>
 			<key>Title</key>
 			<string>Показывать фото контактов</string>
@@ -127,6 +157,24 @@
 			<string>Строка поиска всегда на виду</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Место в списке и письме</string>
+			<key>FooterText</key>
+			<string>Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Key</key>
+			<string>mailKeepsScroll</string>
+			<key>Title</key>
+			<string>Возвращаться к месту, где остановились</string>
+			<key>DefaultValue</key>
+			<false/>
 		</dict>
 	</array>
 	<key>StringsTable</key>

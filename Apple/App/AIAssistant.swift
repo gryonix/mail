@@ -19,6 +19,7 @@ enum AIAssistant {
 
     static func complete(system: String, user: String, store: MailStore, maxTokens: Int = 400, temperature: Double = 0.3) async throws -> String {
         #if canImport(FoundationModels)
+        guard #available(iOS 26.0, *) else { throw LocalTranslatorError(message: String(localized: "Модель на устройстве недоступна в этой системе.")) }
         let session = LanguageModelSession(model: LocalTranslator.mailModel, instructions: system)
         // The answer is short: cap it, so the model stops as soon as it has said it.
         let options = GenerationOptions(temperature: temperature, maximumResponseTokens: maxTokens)
@@ -64,6 +65,13 @@ enum AIAssistant {
             return await writing.answer(asked: asked, greeting: writing.greeting()) ?? ""
         }
         let example = LetterTemplate.replacing(example, with: "")
+        // Russian in Russian, unless the letter is to be in another language or like an example of the person's.
+        let other = asked.range(of: #"(на|по)[ -](\p{L}+(ом|ском|цком|ски|цки))( язык\p{L}*)?\b"#, options: [.regularExpression, .caseInsensitive]).map { asked[$0].lowercased() }
+        let isForeign = other.map { o in ["англ", "нем", "укр", "франц", "исп", "итал", "польск", "турец", "нидер", "голланд", "португ", "чеш", "китай", "япон"].contains { o.contains($0) } } ?? false
+        if example.isEmpty, !isForeign, ReplyWriting.language(of: asked).hasPrefix("ru"),
+           let written = await RussianWriting.text(from: asked, letter: "", sender: "", formal: true, ask: { system, user, temperature, tokens in
+               try await complete(system: system, user: user, store: MailStore.shared, maxTokens: tokens, temperature: temperature)
+           }) { return written }
         let manner = example.isEmpty ? "Start with a greeting only if one is natural." : """
         The user always writes the way this example of theirs does: take the kind of greeting, the formality and \
         the tone from it, in the language of the letter, but nothing of what it is about.
@@ -81,7 +89,7 @@ enum AIAssistant {
         let rules = ReplyWriting.rules(for: TranslateTarget.detect(asked) ?? ReplyWriting.language(of: asked)).split(separator: "\n").first.map { "\n" + $0 } ?? ""
         do {
             let raw = try await complete(system: system + rules, user: "<request>\n\(asked)\n</request>", store: MailStore.shared, maxTokens: 700, temperature: 0.6)
-            return ReplyWriting.clean(raw) ?? ""
+            return RussianForms.mended(ReplyWriting.clean(raw) ?? "", code: ReplyWriting.language(of: raw)).text
         } catch {
             throw LocalTranslatorError(message: String(localized: "Модель на устройстве не смогла написать: \(error.localizedDescription)"), refused: true)
         }
@@ -94,25 +102,35 @@ enum AIAssistant {
 
     /// What the letter comes down to. The subject is read with the text: it often holds the one word that
     /// matters ("Storniert"). What the model may say, and what is not shown, is in `Gist`.
+    /// Reading a letter for its days, parcels and quoted parts is slow work with patterns: on the main thread it took 0.4 s of a
+    /// minute with the list on the owner's iPhone (2026-12-31), under the scrolling finger.
+    private nonisolated static func aside<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await Task.detached(priority: .utility) { work() }.value
+    }
+
     static func summary(of text: String, subject: String, in languageName: String, code: String = SummaryTarget.code, store: MailStore, sentences: Int = 1, tries: Int = 3, instead old: String? = nil,
                         from sender: String = "", earlier: [Gist.Earlier] = []) async -> String? {
         // An answer: its own words are what is new, the letters before it say what they are about.
-        let (own, quoted) = Gist.isForward(subject) ? (text, "") : Gist.parted(text)
-        let before = Gist.isForward(subject) ? "" : Gist.before(earlier, quoted: quoted)
+        let (own, before) = await aside {
+            let (own, quoted) = Gist.isForward(subject) ? (text, "") : Gist.parted(text)
+            return (own, Gist.isForward(subject) ? "" : Gist.before(earlier, quoted: quoted))
+        }
         let answers = !before.isEmpty, name = Gist.shortName(sender)
-        if sentences == 1, !answers, let line = cancelled(subject: subject, text: text, code: code) { return line }
+        if sentences == 1, !answers, let line = await aside({ cancelled(subject: subject, text: text, code: code) }) { return line }
         let letter = String((answers ? own : text).prefix(2500))
-        let new = Gist.source(subject: subject, text: letter, code: code)
-        // What the line may take its facts from.
-        let source = answers ? sender + "\n" + new + "\n" + Gist.source(subject: "", text: before, code: code) : new
-        let gone = Gist.isCancelled(subject: answers ? "" : subject, text: letter)
+        // `source`: what the line may take its facts from.
+        let (new, source, gone, dated, parcel, ends) = await aside {
+            let new = Gist.source(subject: subject, text: letter, code: code)
+            return (new, answers ? sender + "\n" + new + "\n" + Gist.source(subject: "", text: before, code: code) : new,
+                    Gist.isCancelled(subject: answers ? "" : subject, text: letter), Gist.hasDay(letter), Gist.isAboutParcel(new), Gist.hasEnd(new))
+        }
         // A language the model does not have: it gets the facts wrong there ("two months" for two weeks). So it
         // writes in English, and the translator puts that into the language. Measured 2026-12-23, and better
         // than any rules given in Russian.
         let viaEnglish = SystemTranslator.isWeak(code) ? await SystemTranslator.isReady(from: "en", to: code) : false
         let written = viaEnglish ? "English" : languageName
         let system = Gist.instructions(language: written, sentences: sentences, cancelled: gone,
-                                       dated: Gist.hasDay(letter), parcel: Gist.isAboutParcel(new), ends: Gist.hasEnd(new), answers: answers, sender: name)
+                                       dated: dated, parcel: parcel, ends: ends, answers: answers, sender: name)
         // "Redo": the person did not like the line there is, so the same one again is no answer.
         let better = old.map { "\nAn earlier summary was rejected by the reader as wrong or unhelpful: \"\($0)\". Read the email again and write a different, more exact one: what happened, or what the reader has to do and by when." } ?? ""
         let user = Gist.prompt(new, language: written, sentences: sentences, before: before, from: name)
@@ -142,17 +160,23 @@ enum AIAssistant {
                 let first = line
                 // The model often answers in the language of the letter whatever it was told. Then the gist is
                 // put into the chosen language by the translator, whose only job that is.
-                if viaEnglish || !writtenIn(line, code: code) {
+                let foreign = viaEnglish ? true : !(await isWritten(line, code))
+                if foreign {
                     var translated: String?
                     if viaEnglish { translated = await SystemTranslator.translate(line, keeping: answers ? name : "", from: "en", to: code) }
                     if translated == nil { translated = try? await LocalTranslator.translate(line, into: languageName, code: code) }
                     guard let translated,
-                          let own = tidy(translated, sentences: sentences), writtenIn(own, code: code) else { continue }
+                          let own = tidy(translated, sentences: sentences), await isWritten(own, code) else { continue }
                     line = own
                 }
                 guard SystemTranslator.isClean(line, code: code) else { refused = "\nYour last answer had characters of another alphabet. Write only in \(written)."; continue }
-                line = Gist.mended(line, source: source)
-                if let fault = Gist.fault(in: line, source: source, cancelled: gone, sentences: sentences, answers: answers) {
+                let unchecked = line
+                let checked = await aside {
+                    let line = Gist.mended(RussianForms.mended(unchecked, code: code).text, source: source)
+                    return (line, Gist.fault(in: line, source: source, cancelled: gone, sentences: sentences, answers: answers))
+                }
+                line = checked.0
+                if let fault = checked.1 {
                     refused = "\nYour last answer cannot be shown because it \(fault). Write another one without that."
                     DebugLog.write("summary not shown: it \(fault)\(trace ? ": " + line : "")")
                     // The same again would be as long again.
@@ -207,7 +231,7 @@ enum AIAssistant {
 
     /// "Запись на встречу 23.12 отменена", in the language of the gists, without the model. Without the day
     /// when the letter does not say it clearly.
-    private static func cancelled(subject: String, text: String, code: String) -> String? {
+    private nonisolated static func cancelled(subject: String, text: String, code: String) -> String? {
         guard Gist.isCancelledAppointment(subject: subject, text: text),
               let own = Bundle.preferredLocalizations(from: Bundle.main.localizations, forPreferences: [code]).first,
               own.prefix(2) == code.prefix(2), let path = Bundle.main.path(forResource: own, ofType: "lproj"), let bundle = Bundle(path: path) else { return nil }
@@ -241,7 +265,9 @@ enum AIAssistant {
     }
 
     /// Whether `text` is in the language with this code (a short text is given the benefit of the doubt).
-    static func writtenIn(_ text: String, code: String) -> Bool {
+    private nonisolated static func isWritten(_ text: String, _ code: String) async -> Bool { await aside { writtenIn(text, code: code) } }
+
+    nonisolated static func writtenIn(_ text: String, code: String) -> Bool {
         let sample = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard sample.count >= 12 else { return true }
         let recognizer = NLLanguageRecognizer()

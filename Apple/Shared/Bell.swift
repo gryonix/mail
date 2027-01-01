@@ -181,7 +181,7 @@ enum BellLook {
     static func compose(_ letters: [Letter], _ box: BellBox) -> PushNotice? {
         guard let first = letters.first else { return nil }
         let vip = letters.contains { box.vip.contains($0.address.lowercased()) }
-        let quiet = !vip && box.quietNewsletters && letters.allSatisfy { Newsletter.looks(address: $0.address, subject: $0.subject) }
+        let quiet = !vip && box.quietNewsletters && letters.allSatisfy { NewsletterLook.looks(address: $0.address, subject: $0.subject) }
         if letters.count > 1 { return PushNotice(k: "summary", acct: box.email, n: letters.count, vip: vip, quiet: quiet) }
         let full = box.detail == "full"
         return PushNotice(k: full ? "full" : "sender", acct: box.email, n: 1, from: first.from, subj: first.subject,
@@ -190,7 +190,7 @@ enum BellLook {
 }
 
 /// The same careful guess as the push server's (`notice.rs`): a letter wrongly silent is worse than a newsletter that rings.
-enum Newsletter {
+enum NewsletterLook {
     private static let senders = ["news", "newsletter", "newsletters", "marketing", "offers", "offer", "deals", "promo", "promotions", "digest", "store", "shop", "mailing"]
     private static let business = [
         "order", "receipt", "invoice", "payment", "shipped", "shipping", "delivery", "delivered", "booking", "ticket", "refund", "code", "password",

@@ -125,6 +125,8 @@ struct MonthLevel: View {
     private struct Anchor: Equatable {
         var spot: MonthIndex.Spot
         var at: CGFloat
+        /// In the middle of what is seen, however high that is.
+        var middle = false
     }
 
     private struct Morph {
@@ -180,7 +182,9 @@ struct MonthLevel: View {
         let idx = MonthIndex.shared
         let kept = UserDefaults.standard.object(forKey: "calendarWeekTall") as? Double ?? 2
         let level = mode == .details ? min(max(CGFloat(kept), 2), 3) : mode.level
-        let y = idx.top(of: start, rowHeight: CalMode.rowHeight(atLevel: level))
+        places.rowHeight = CalMode.rowHeight(atLevel: level)
+        places.overList = mode == .list ? Self.monthOverList : nil
+        let y = places.landing(start, day: nil, index: idx)
         _drawn = State(initialValue: mode)
         _detail = State(initialValue: level)
         _listed = State(initialValue: mode == .list)
@@ -189,7 +193,7 @@ struct MonthLevel: View {
         _bucket = State(initialValue: Int(y / Self.step))
         _topMonth = State(initialValue: start)
         // The list is held at this month from the first moment (see the hold below).
-        _holdTarget = State(initialValue: Anchor(spot: .init(month: start), at: 0))
+        _holdTarget = State(initialValue: Self.anchor(start, places: places, index: idx))
         _held = State(initialValue: 1)
     }
 
@@ -214,7 +218,7 @@ struct MonthLevel: View {
                         .allowsHitTesting(false)
                     }
                 }
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0.height; width = $0.width; places.monthHeight = $0.height }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0.height; width = $0.width }
                 // One handler, as in the year list: the month comes from the offset just reported,
                 // never from a stored one that may still be 0 (January 1900).
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in
@@ -270,7 +274,12 @@ struct MonthLevel: View {
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                whole = $0
+                places.monthHeight = $0
+                // At once, and not only at the next look of the hold.
+                if let target = holdTarget, target.middle, morph == nil, pinchBase == nil { scroll.scrollTo(y: offset(of: target)) }
+            }
         }
         .onAppear { places.rowHeight = rowH; place(topMonth) }
         #if DEBUG && os(iOS)
@@ -327,13 +336,14 @@ struct MonthLevel: View {
         } else {
             let start = index.starts[row.month]
             let column = index.leading[row.month]
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 Text(start, format: .dateTime.month(.abbreviated))
                     .font(.title3.weight(.semibold))
                     .padding(.leading, width / 7 * CGFloat(column) + 10)
-                Rectangle().fill(.quaternary).frame(height: 1)
-                    .padding(.leading, width / 7 * CGFloat(column))
+                    // The line under it is the week's own, which leaves room for the week's number. Two lay here, one
+                    // under the other, and the upper one went through the number.
+                    .padding(.bottom, 5)
             }
             .frame(height: MonthIndex.headerHeight)
         }
@@ -383,8 +393,19 @@ struct MonthLevel: View {
     #endif
 
     private func place(_ month: Int) {
-        hold(Anchor(spot: .init(month: month), at: 0))
-        scroll.scrollTo(y: index.top(of: month, rowHeight: rowH))
+        let to = Self.anchor(month, places: places, index: index)
+        hold(to)
+        scroll.scrollTo(y: offset(of: to))
+    }
+
+    /// This month: today's week in the middle; another: its beginning at the top.
+    private static func anchor(_ month: Int, places: LevelPlaces, index: MonthIndex) -> Anchor {
+        guard month == index.index(of: .now) else { return Anchor(spot: .init(month: month), at: 0) }
+        return Anchor(spot: middleOfToday(index), at: 0, middle: true)
+    }
+    private static func middleOfToday(_ index: MonthIndex) -> MonthIndex.Spot {
+        let m = index.index(of: .now), day = Calendar.current.component(.day, from: .now) - 1
+        return MonthIndex.Spot(month: m, header: MonthIndex.headerHeight, weeks: CGFloat((index.leading[m] + day) / 7) + 0.5)
     }
 
     private func hold(_ anchor: Anchor) {
@@ -394,12 +415,12 @@ struct MonthLevel: View {
 
     /// Where the list has to stand for a place in it to be where it is held on the screen.
     private func offset(of anchor: Anchor) -> CGFloat {
-        max(index.y(of: anchor.spot, rowHeight: rowH) - anchor.at, 0)
+        max(index.y(of: anchor.spot, rowHeight: rowH) - (anchor.middle ? places.seen / 2 : anchor.at), 0)
     }
 
     private func noteTop(_ y: CGFloat) {
         // The month whose name comes under the bar is the one shown, not the one whose last line leaves.
-        let m = index.month(at: y + MonthIndex.headerHeight, rowHeight: rowH)
+        let m = places.isOnToday(y, index) ? index.index(of: .now) : index.month(at: y + MonthIndex.headerHeight, rowHeight: rowH)
         if m != topMonth { topMonth = m; shown(m) }
     }
 
@@ -412,7 +433,8 @@ struct MonthLevel: View {
             holdTarget = nil
             withAnimation(Motion.smooth) { scroll.scrollTo(y: y) }
         } else {
-            hold(Anchor(spot: index.spot(at: y, rowHeight: rowH), at: 0))
+            let to = Self.anchor(request.month, places: places, index: index)
+            hold(to.middle && abs(offset(of: to) - y) < 1 ? to : Anchor(spot: index.spot(at: y, rowHeight: rowH), at: 0))
             scroll.scrollTo(y: y)
         }
     }
@@ -431,10 +453,17 @@ struct MonthLevel: View {
         #endif
         guard !Motion.reduces else { return fadeMode(to: new) }
         drawn = new
-        if new == .list {
+        let onToday = places.isOnToday(probe.y, index) || new == .list && topMonth == index.index(of: .now)
+        places.overList = new == .list ? Self.monthOverList : nil
+        if new == .list { listed = true }
+        if onToday {
+            // Today stays in the middle, or comes there.
+            let middle = Self.anchor(index.index(of: .now), places: places, index: index)
+            turn(to: level(of: new), anchor: middle, slide: (probe.y - offset(of: middle), middle.spot),
+                 list: new == .list ? (listUp, 1) : listed ? (listUp, 0) : nil)
+        } else if new == .list {
             // The month begins at the top there: the list goes to it on the way.
             let start = MonthIndex.Spot(month: topMonth)
-            listed = true
             turn(to: level(of: new), anchor: Anchor(spot: start, at: 0),
                  slide: (probe.y - index.y(of: start, rowHeight: rowH), start), list: (listUp, 1))
         } else {
@@ -454,9 +483,11 @@ struct MonthLevel: View {
             drawn = new
             detail = level(of: new)
             listed = new == .list
+            places.overList = listed ? Self.monthOverList : nil
+            places.rowHeight = rowH
             listUp = listed ? 1 : 0
             place(month)
-            bucket = Int(index.top(of: month, rowHeight: rowH) / Self.step)
+            bucket = Int(offset(of: Self.anchor(month, places: places, index: index)) / Self.step)
             try? await Task.sleep(for: .milliseconds(30))
             withAnimation(.easeIn(duration: 0.16)) { fade = false }
         }

@@ -30,7 +30,7 @@
 "Переводить на" = "Traduce în";
 "Как в системе" = "Ca în sistem";
 "Переводить автоматически" = "Traduce automat";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Traducerea este făcută de modelul Apple de pe dispozitiv: e-mailurile nu sunt trimise nicăieri. Automat, un e-mail este tradus doar într-o limbă diferită de cea selectată aici.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automat, un e-mail este tradus doar într-o limbă diferită de cea selectată aici.";
 "1 строка" = "1 rând";
 "10 секунд" = "10 secunde";
 "2 строки" = "2 rânduri";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Amintește-mi să felicit";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "La 17:00 în ziua de naștere, dacă nu ați felicitat încă. Din notificare puteți suna sau scrie.";
 "Дни рождения" = "Zile de naștere";
+"Приложение карт" = "Aplicație de hărți";
+"Место в списке и письме" = "Locul în liste și e-mailuri";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "O listă și un e-mail lung se deschid unde ați rămas, și după închiderea aplicației. O listă părăsită acum mai mult de o oră se deschide de sus. Dacă opțiunea este dezactivată, totul se deschide mereu de sus.";
+"Возвращаться к месту, где остановились" = "Revino unde am rămas";
+"Категории в стиле Liquid Glass" = "Categorii în stil Liquid Glass";
+"Использованные коды и ссылки" = "Coduri și linkuri folosite";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "După ce codul dintr-un e-mail este copiat sau linkul de autentificare este deschis, e-mailul ajunge la coș imediat ce îl închideți. E-mailurile marcate rămân.";
+"Размытый фон шапки" = "Antet estompat";
+"Показывать категории" = "Afișează categoriile";

@@ -359,6 +359,49 @@ pub fn unsubscribe_info(raw: &[u8]) -> Option<UnsubscribeInfo> {
     Some(info)
 }
 
+/// Somebody who sends newsletters, as the letters kept on this device show.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Newsletter {
+    pub account_id: String,
+    pub from_addr: String,
+    pub from_name: String,
+    /// The newest letter that says how to leave.
+    pub mailbox: String,
+    pub uid: u32,
+    pub last_unix: i64,
+    /// Letters since the time that was asked about.
+    pub count: u32,
+    pub leave: UnsubscribeInfo,
+}
+
+/// Everybody who sends newsletters to a mailbox, those who write most first. The store is let go of between two
+/// letters: the app goes on reading from it meanwhile.
+pub fn newsletters(store: &std::sync::Mutex<crate::store::Store>, account_id: &str, since: i64) -> Result<Vec<Newsletter>, crate::error::MailError> {
+    let senders = store.lock().unwrap().senders_since(account_id, since)?;
+    let mut out = Vec::new();
+    for s in senders {
+        for (mailbox, uid, from_name) in s.kept {
+            let raw = store.lock().unwrap().cached_start(account_id, &mailbox, uid)?;
+            if let Some(leave) = unsubscribe_info(head(&raw)) {
+                out.push(Newsletter { account_id: account_id.into(), from_addr: s.addr, from_name, mailbox, uid, last_unix: s.last_unix, count: s.count, leave });
+                break;
+            }
+        }
+    }
+    out.sort_by(|a, b| b.count.cmp(&a.count).then(b.last_unix.cmp(&a.last_unix)));
+    Ok(out)
+}
+
+/// The head of a raw message: all that `unsubscribe_info` needs, without unpacking the letter.
+pub fn head(raw: &[u8]) -> &[u8] {
+    let at = |mark: &[u8]| raw.windows(mark.len()).position(|w| w == mark).map(|i| i + mark.len());
+    let end = match (at(b"\r\n\r\n"), at(b"\n\n")) {
+        (Some(a), Some(b)) => a.min(b),
+        (a, b) => a.or(b).unwrap_or(raw.len()),
+    };
+    &raw[..end]
+}
+
 /// The one-line grey text under the subject in the list.
 pub fn preview_of(body: &MessageBody) -> String {
     let source = match (&body.text, &body.html) {
@@ -411,6 +454,9 @@ pub fn plain_text_keep_lines(body: &MessageBody, max_chars: usize) -> String {
 /// makes a message look like the sender meant it to — is left to the CSP.
 pub fn sanitize_html(html: &str) -> String {
     const DROP: [&str; 6] = ["script", "iframe", "object", "embed", "frame", "frameset"];
+    // Tags alone, what stands after them stays. `<meta http-equiv=refresh>` opens a page of the sender's by
+    // itself, no rule of the page's forbids it; `<link>` names servers to connect to; a form sends what is typed.
+    const TAGS: [&str; 4] = ["meta", "base", "link", "form"];
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
 
@@ -426,10 +472,17 @@ pub fn sanitize_html(html: &str) -> String {
         }
 
         let Some(gt) = rest.find('>') else {
-            // Unterminated tag: the rest of the document is not markup.
+            // Unterminated tag: whatever is put after the letter would close it. A lone "<" is only a character.
+            if rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?')) {
+                rest = "";
+            }
             break;
         };
         let (tag_src, tail) = rest.split_at(gt + 1);
+        if TAGS.iter().any(|t| opens_tag(tag_src, t)) {
+            rest = tail;
+            continue;
+        }
         out.push_str(&strip_event_attributes(tag_src));
         rest = tail;
     }
@@ -453,9 +506,10 @@ fn opens_tag(rest: &str, tag: &str) -> bool {
 /// Skip the whole element, closing tag included. An unclosed one swallows the
 /// remainder — that is the safe direction to be wrong in.
 fn skip_element<'a>(rest: &'a str, tag: &str) -> &'a str {
-    let closing = format!("</{tag}");
-    let lower = rest.to_lowercase();
-    match lower.find(&closing) {
+    // Compared byte by byte: a copy in small letters may have other lengths, and made for every tag it takes minutes.
+    let closing = rest.match_indices("</").map(|(at, _)| at)
+        .find(|at| rest.as_bytes().get(at + 2..at + 2 + tag.len()).is_some_and(|n| n.eq_ignore_ascii_case(tag.as_bytes())));
+    match closing {
         Some(at) => match rest[at..].find('>') {
             Some(gt) => &rest[at + gt + 1..],
             None => "",
@@ -467,19 +521,15 @@ fn skip_element<'a>(rest: &'a str, tag: &str) -> &'a str {
 
 /// Remove `onclick=...` and friends from a single tag's source text.
 fn strip_event_attributes(tag_src: &str) -> String {
-    let lower = tag_src.to_lowercase();
-    if !lower.contains(" on") {
-        return tag_src.to_string();
-    }
+    // ASCII only: the places found in it are used on the original.
+    let lower = tag_src.to_ascii_lowercase();
     let bytes = tag_src.as_bytes();
     let mut out = String::with_capacity(tag_src.len());
     let mut i = 0;
     while i < bytes.len() {
         let at_event = bytes[i].is_ascii_whitespace()
             && lower[i + 1..].starts_with("on")
-            && lower[i..]
-                .find('=')
-                .is_some_and(|eq| !lower[i + 1..i + eq].contains(char::is_whitespace));
+            && lower[i + 1..].find(|c: char| c == '=' || c.is_whitespace()).is_some_and(|at| lower.as_bytes()[i + 1 + at] == b'=');
         if !at_event {
             out.push(tag_src[i..].chars().next().unwrap());
             i += tag_src[i..].chars().next().unwrap().len_utf8();
@@ -504,6 +554,10 @@ fn strip_event_attributes(tag_src: &str) -> String {
             }
         }
         i = j;
+        // What stood on both sides of it must not grow together: `<li onx=""nk rel=preconnect>`.
+        if j < bytes.len() && !bytes[j].is_ascii_whitespace() && !matches!(bytes[j], b'>' | b'/') {
+            out.push(' ');
+        }
     }
     out
 }
@@ -633,6 +687,25 @@ mod tests {
         let clean = sanitize_html(pretty);
         assert!(clean.contains("<style>"), "{clean}");
         assert!(clean.contains("style=\"margin:8px\""), "{clean}");
+    }
+
+    #[test]
+    fn a_letter_cannot_go_anywhere_by_itself() {
+        for bad in ["<meta http-equiv=refresh content='0;url=https://x.test'>", "<META\nHTTP-EQUIV=refresh>", "<base href=https://x.test>", "<link rel=preconnect href=https://x.test>", "<form action=https://x.test>"] {
+            assert_eq!(sanitize_html(&format!("a{bad}b")), "ab", "{bad}");
+        }
+        assert_eq!(sanitize_html("a<meta http-equiv=refresh content='0;url=https://x.test'"), "a");
+        assert_eq!(sanitize_html("1 < 2"), "1 < 2");
+        for (joins, tag) in [("<li onx=\"\"nk rel=preconnect href=https://x.test>", "<link"), ("<me onx=''ta http-equiv=refresh>", "<meta"), ("<scr onx=\"\"ipt>", "<script")] {
+            assert!(!sanitize_html(joins).contains(tag), "{joins}");
+        }
+        assert_eq!(sanitize_html("<form><input></form>x"), "<input>x");
+    }
+
+    #[test]
+    fn letters_that_change_their_length_in_small_print_do_no_harm() {
+        assert_eq!(sanitize_html("<iframe>\u{130}\u{130}\u{130}</iframe>\u{44f}"), "\u{44f}");
+        assert_eq!(sanitize_html("<p title='\u{130}\u{130}' onclick='x()'>\u{44f}</p>"), "<p title='\u{130}\u{130}'>\u{44f}</p>");
     }
 
     #[test]

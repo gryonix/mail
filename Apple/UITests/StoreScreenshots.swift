@@ -70,6 +70,11 @@ final class StoreScreenshots: XCTestCase {
     func testPictures() throws {
         for (section, name, there) in [("calendar", "3-calendar", "January"), ("reminders", "4-reminders", "Send the plan to Clara"), ("day", "5-my-day", "Team breakfast"), ("mail", "1-mail", "Weekend in Hamburg")] {
             open(section)
+            // The section opens with all lists: the picture is of the one.
+            if section == "reminders", !text(there).exists {
+                let list = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Reminders' AND label CONTAINS '6'")).firstMatch
+                if list.waitForExistence(timeout: 5) { list.tap(); wait(2) }
+            }
             // Once in a while the invented mailboxes are not added in time: started again.
             for _ in 0..<2 where !text(there).waitForExistence(timeout: 8) { open(section) }
             if !text(there).exists { XCTFail("\(section): \(there) is not there") }

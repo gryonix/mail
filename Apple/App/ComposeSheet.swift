@@ -34,6 +34,8 @@ struct ComposeSheet: View {
     /// The letter speaks of a file and carries none: when it was to go (nil: now), while that is asked.
     @State private var withoutFile: SendTime?
     @State private var editingTemplates: TemplateEditing?
+    @State private var translating = false
+    @State private var untranslated: BeforeTranslation?
     /// The text of the letter being answered: its language is that of the free hours.
     @State private var answered = ""
     @State private var savedTo: String?
@@ -53,13 +55,14 @@ struct ComposeSheet: View {
     @State private var signChoice: Bool?
     @State private var cannotEncrypt: SealTime?
 
-    fileprivate enum Field: Hashable { case to, cc, bcc, subject, body }
+    fileprivate enum Field: Hashable { case to, cc, bcc, subject, body, ask }
     @FocusState private var focused: Field?
     @State private var people = PeopleSearch()
     @State private var bcc = ""
     @State private var showsCcBcc = false
     @State private var askingAboutDraft = false
-    /// "Write with Apple Intelligence": the popover, what was asked, and the model at work.
+    @Namespace private var glass
+    /// "Write with Apple Intelligence": the panel, what was asked, and the model at work.
     @State private var writing = false
     @State private var writePrompt = ""
     @State private var writeBusy = false
@@ -171,6 +174,10 @@ struct ComposeSheet: View {
             .sheet(isPresented: $choosingTime) { SendLaterSheet { date in Task { await sendLater(at: date) } } }
             .sheet(isPresented: $choosingWait) { AnswerWaitSheet { waiting = $0 } }
             .sheet(isPresented: $offeringTime) { FreeTimeSheet(letter: answered.isEmpty ? quote + text : answered, insert: insert) }
+            .sheet(isPresented: $translating) {
+                OwnLetterTranslationSheet(text: written, subject: answers ? "" : subject.trimmingCharacters(in: .whitespaces), answered: answered.isEmpty ? quote : answered,
+                                          people: [store.composingAccount?.displayName ?? "", original?.fromName ?? ""] + recipients(to), insert: putTranslation)
+            }
             .sheet(item: $editingTemplates) { TemplatesSheet(start: $0.template) }
             .alert("Вы забыли вложение?", isPresented: Binding(get: { withoutFile != nil }, set: { if !$0 { withoutFile = nil } }), presenting: withoutFile) { time in
                 Button("Вложить файл") { isPickingFile = true }
@@ -216,7 +223,7 @@ struct ComposeSheet: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             // As in Apple Mail: a tap sends, a longer press offers the times.
-            Menu { laterMenu } label: { Image(systemName: "arrow.up").foregroundStyle(.white) } primaryAction: { Task { await send() } }
+            Menu { laterMenu } label: { Image(systemName: "arrow.up").foregroundStyle(canSend ? .white : .secondary) } primaryAction: { Task { await send() } }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .buttonStyle(.borderedProminent)
@@ -237,7 +244,7 @@ struct ComposeSheet: View {
         HStack(spacing: 10) {
             Button { leave() } label: { Image(systemName: "xmark").frame(width: 34, height: 34).contentShape(Circle()) }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .frosted(.regular.interactive(), in: .circle)
                 .keyboardShortcut(.cancelAction)
                 .help("Закрыть").accessibilityLabel("Закрыть")
             HStack(spacing: 0) {
@@ -252,7 +259,7 @@ struct ComposeSheet: View {
             .buttonStyle(.plain)
             .foregroundStyle(.white)
             .fixedSize()
-            .glassEffect(.regular.tint(canSend && !isSending ? .accentColor : .gray.opacity(0.5)).interactive(), in: .capsule)
+            .frosted(.regular.tint(canSend && !isSending ? .accentColor : .gray.opacity(0.5)).interactive(), in: .capsule)
             .disabled(!canSend || isSending)
             Text(subject.isEmpty ? title : subject).font(.headline).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
@@ -267,6 +274,9 @@ struct ComposeSheet: View {
             }
             tools {
                 writeWithAI.frame(width: 34, height: 34)
+                Button { translating = true } label: { tool("Перевести письмо", "translate") }
+                    .help("Перевести письмо")
+                    .disabled(written.isEmpty || isSending)
                 Button { showWritingTools() } label: { tool("Инструменты письма", "text.badge.checkmark") }
                     .help("Инструменты письма Apple Intelligence: исправить, переписать, сделать короче или вежливее")
                 if Prefs.quoteLevelButton, answers {
@@ -292,7 +302,7 @@ struct ComposeSheet: View {
             .font(.system(size: 14))
             .padding(.horizontal, 4)
             .fixedSize()
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .frosted(.regular.interactive(), in: .capsule)
     }
 
     private func tool(_ title: LocalizedStringKey, _ symbol: String) -> some View {
@@ -416,6 +426,16 @@ struct ComposeSheet: View {
                     suggestionRow.padding(.vertical, 8)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                if let untranslated, written == untranslated.newText {
+                    HStack(spacing: 8) {
+                        Label("Переведено на \(TranslateTarget.ownName(of: untranslated.language))", systemImage: "translate").foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button("Вернуть свой текст") { takeBackTranslation(untranslated) }
+                    }
+                    .font(.footnote)
+                    .padding(.horizontal, Self.side).padding(.vertical, 8)
+                    .transition(.opacity)
+                }
                 TextEditor(text: $text, selection: $selection)
                     .focused($focused, equals: .body)
                     #if os(iOS)
@@ -452,7 +472,20 @@ struct ComposeSheet: View {
         .background(Color(uiColor: .systemBackground))
         // Attach and quote level ride just above the keyboard, a little clear
         // of it rather than lying on its edge.
-        .safeAreaInset(edge: .bottom, spacing: 0) { accessoryBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The row of buttons itself grows into the field for the model, and back.
+            FrostGroup {
+                if writing {
+                    askPanel
+                        .frosted(.regular.interactive(), in: .rect(cornerRadius: 28, style: .continuous))
+                        .frostedID("tools", in: glass)
+                        .intelligenceGlow(writeBusy, cornerRadius: 28, settled: true)
+                        .padding(.horizontal, 16).padding(.bottom, 14)
+                        .onAppear { KeyboardDismissButton.unwanted = true }
+                        .onDisappear { KeyboardDismissButton.unwanted = false }
+                } else { accessoryBar }
+            }
+        }
         #else
         .background(Color(nsColor: .textBackgroundColor))
         #endif
@@ -475,7 +508,7 @@ struct ComposeSheet: View {
     #if os(iOS)
     private var accessoryBar: some View {
         // With every button there they stand closer, or the last one lies under the one that hides the keyboard.
-        let all = hasSignatures && Prefs.quoteLevelButton, tool: CGFloat = all ? 41 : 46
+        let more = (hasSignatures ? 1 : 0) + (Prefs.quoteLevelButton && answers ? 1 : 0), all = more > 0, tool: CGFloat = more == 2 ? 36 : all ? 41 : 46
         return HStack(spacing: all ? 0 : 4) {
             Button { isPickingFile = true } label: {
                 Image(systemName: "paperclip").frame(width: tool, height: 44)
@@ -484,6 +517,10 @@ struct ComposeSheet: View {
             writeWithAI
                 .labelStyle(.iconOnly)
                 .frame(width: tool, height: 44)
+            Button { translating = true } label: { Image(systemName: "translate").frame(width: tool, height: 44) }
+                .disabled(written.isEmpty || isSending)
+                .opacity(written.isEmpty ? 0.35 : 1)
+                .accessibilityLabel("Перевести письмо")
             Button { offeringTime = true } label: {
                 Image(systemName: "calendar.badge.clock").frame(width: tool, height: 44)
             }
@@ -510,7 +547,8 @@ struct ComposeSheet: View {
         .foregroundStyle(.primary)
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .frosted(.regular.interactive(), in: .capsule)
+        .frostedID("tools", in: glass)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 16)
         .padding(.bottom, 22)
@@ -690,44 +728,98 @@ struct ComposeSheet: View {
     /// "Write": tell the model in a few words what the letter should say and it writes the text.
     /// Only the model on the device; what was asked and the letter answered never leave it.
     private var writeWithAI: some View {
-        Button { writing.toggle() } label: {
+        Button { ask(!writing) } label: {
             Label("Написать с ИИ", systemImage: Intelligence.symbol)
         }
         .help("Написать письмо с Apple Intelligence")
-        .disabled(!AIAssistant.isReady)
-        .popover(isPresented: $writing, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Написать с ИИ", systemImage: Intelligence.symbol)
-                    .labelStyle(SummaryLabelStyle())
-                    .font(.headline)
-                Text(original == nil ? "Скажите в паре слов, о чём письмо." : "Скажите, что ответить: модель видит письмо, на которое вы отвечаете.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                TextField("Например: согласиться на встречу в пятницу", text: $writePrompt, axis: .vertical)
-                    .lineLimit(2...5)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await writeLetter() } }
-                if let writeProblem {
-                    Label(writeProblem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+        .disabled(!canAsk)
+        #if os(macOS)
+        .popover(isPresented: $writing, arrowEdge: .bottom) { askPanel.frame(width: 380) }
+        #endif
+    }
+
+    private var canAsk: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["GM_FAKE_DRAFT"] != nil { return true }
+        #endif
+        return AIAssistant.isReady
+    }
+
+    private func ask(_ on: Bool) {
+        withAnimation(Motion.smooth) { writing = on; writeProblem = nil }
+        // The keyboard stays up on the way there and back.
+        focused = on ? .ask : .body
+    }
+
+    /// What the letter is to say, in the person's own few words.
+    private var askPanel: some View {
+        let empty = writePrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: Intelligence.symbol).font(.title3).foregroundStyle(Intelligence.gradient(angle: .degrees(30)))
+                Text("Написать с ИИ").font(.headline)
+                Spacer(minLength: 8)
+                Button { ask(false) } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        .frame(width: 30, height: 30).background(.quaternary.opacity(0.6), in: .circle).contentShape(.circle)
                 }
-                HStack {
-                    if writeBusy { ProgressView().controlSize(.small) }
-                    Spacer()
-                    Button("Написать") { Task { await writeLetter() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(writePrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || writeBusy)
-                }
+                .accessibilityLabel("Закрыть")
             }
-            .padding(16)
-            .frame(width: 340)
-            .presentationCompactAdaptation(.popover)
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Скажите в паре слов, о чём письмо.", text: $writePrompt,
+                          prompt: Text(original == nil ? "Скажите в паре слов, о чём письмо." : "Например: согласиться на встречу в пятницу"), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .lineLimit(1...5)
+                    .focused($focused, equals: .ask)
+                    .submitLabel(.send)
+                    .disabled(writeBusy)
+                    .onSubmit { startWriting() }
+                    // A field of several lines takes Return as a new line.
+                    .onChange(of: writePrompt) { if writePrompt.hasSuffix("\n") { writePrompt.removeLast(); startWriting() } }
+                    .accessibilityIdentifier("compose.ask")
+                    .padding(.vertical, 6)
+                Button { startWriting() } label: {
+                    ZStack {
+                        Circle().fill(empty ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Intelligence.gradient(angle: .degrees(30))))
+                        if writeBusy { ProgressView().controlSize(.small).tint(.white) } else {
+                            Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(empty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+                        }
+                    }
+                    .frame(width: 34, height: 34).contentShape(.circle)
+                    .animation(Motion.smooth, value: empty)
+                }
+                .disabled(empty || writeBusy)
+                .accessibilityLabel("Написать")
+            }
+            if let writeProblem {
+                Label(writeProblem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .buttonStyle(.plain)
+        .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 14)
+    }
+
+    private func startWriting() {
+        guard !writeBusy, !writePrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Haptics.play(.tap)
+        Task { await writeLetter() }
     }
 
     private func writeLetter() async {
         writeBusy = true
         writeProblem = nil
         defer { writeBusy = false }
+        #if DEBUG
+        if let fake = ProcessInfo.processInfo.environment["GM_FAKE_DRAFT"] {
+            try? await Task.sleep(for: .seconds(4))
+            text = fake + "\n\n" + text.trimmingCharacters(in: .newlines)
+            writePrompt = ""
+            ask(false)
+            return
+        }
+        #endif
         var letter = ""
         if let original, !draft.inReplyTo.isEmpty {
             letter = (try? await store.engine.messagePlainText(
@@ -746,8 +838,7 @@ struct ComposeSheet: View {
                 // No subject yet: not guessed; the person writes it.
             }
             writePrompt = ""
-            writing = false
-            focused = .body
+            ask(false)
         } catch {
             writeProblem = error.localizedDescription
         }
@@ -958,6 +1049,35 @@ struct ComposeSheet: View {
         text = before + piece + after
         selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: offset, limitedBy: text.endIndex) ?? text.endIndex)
         focused = .body
+    }
+
+    // MARK: Another language
+
+    private func putTranslation(_ words: String, _ newSubject: String, _ language: String) {
+        let own = written
+        // Translated once more, the first own words are still the ones to go back to.
+        let before = untranslated.flatMap { $0.newText == own ? $0 : nil }
+        let new = words.trimmingCharacters(in: .whitespacesAndNewlines), oldSubject = subject
+        guard exchange(own, for: new) else { return }
+        if !newSubject.isEmpty { subject = newSubject }
+        withAnimation(Self.smooth) {
+            untranslated = .init(text: before?.text ?? own, subject: before?.subject ?? oldSubject, newText: written, newSubject: subject, language: language)
+        }
+    }
+
+    private func takeBackTranslation(_ b: BeforeTranslation) {
+        guard exchange(b.newText, for: b.text) else { return }
+        if subject == b.newSubject { subject = b.subject }
+        withAnimation(Self.smooth) { untranslated = nil }
+    }
+
+    /// The own words of the letter for others; the signature under them stays.
+    private func exchange(_ old: String, for new: String) -> Bool {
+        guard !old.isEmpty, let at = text.range(of: old) else { return false }
+        // The cursor points into the text that goes.
+        selection = nil
+        text.replaceSubrange(at, with: new)
+        return true
     }
 
     // MARK: Ready texts

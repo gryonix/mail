@@ -26,7 +26,7 @@ struct ConversationSummary: View {
                     Button { Task { await make() } } label: {
                         Label("Кратко о переписке", systemImage: "text.line.3.summary").font(.subheadline.weight(.medium))
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .controlSize(.small)
                 }
                 if failed { Text("Не получилось составить. Попробуйте ещё раз.").font(.footnote).foregroundStyle(.secondary) }

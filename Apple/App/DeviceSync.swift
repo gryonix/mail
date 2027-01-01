@@ -91,7 +91,7 @@ final class DeviceSync {
         // A device that was not there yet says that it is: off, until somebody switches it on.
         let line = kvs.dictionary(forKey: Self.prefix + mine)
         let seen = line?["seen"] as? Date ?? .distantPast
-        if line == nil || Date.now.timeIntervalSince(seen) > 6 * 3600 || line?["name"] as? String != Self.name || line?["key"] as? Data != LinkKey.mine.publicKey.rawRepresentation { write(on: line?["on"] as? Bool ?? false) }
+        if line == nil || Date.now.timeIntervalSince(seen) > 6 * 3600 || line?["name"] as? String != Self.name || line?["system"] as? String != Self.system || line?["key"] as? Data != LinkKey.shown { write(on: line?["on"] as? Bool ?? false) }
         read()
         follow()
     }
@@ -107,7 +107,7 @@ final class DeviceSync {
                 found.append(Device(id: p.id, name: p.name, system: p.system, on: p.on, seen: .distantPast, key: p.key))
             }
         }
-        if !found.contains(where: { $0.id == mine }) {
+        if let i = found.firstIndex(where: { $0.id == mine }) { (found[i].name, found[i].system) = (Self.name, Self.system) } else {
             found.append(Device(id: mine, name: Self.name, system: Self.system, on: ICloudSync.enabled, seen: .now))
         }
         #if DEBUG
@@ -135,7 +135,7 @@ final class DeviceSync {
     /// The other devices that are kept alike, with their keys: only these are spoken to directly.
     var trusted: [String: Data] {
         #if DEBUG
-        if let peer = LinkTest.peer { return [peer: LinkTest.key(peer).publicKey.rawRepresentation] }
+        if #available(iOS 26.0, *), let peer = LinkTest.peer { return [peer: LinkTest.key(peer).publicKey.rawRepresentation] }
         #endif
         var out: [String: Data] = [:]
         if all { for d in devices where d.id != mine && d.on { out[d.id] = d.key } }
@@ -194,6 +194,18 @@ final class DeviceSync {
         pairsChanged()
     }
 
+    /// A device near says what it is called and what it runs now: known by the QR code alone, it had stayed as on that day.
+    func told(_ id: String, name: String, system: String) {
+        guard let d = devices.first(where: { $0.id == id }), d.name != name || d.system != system else { return }
+        var known = Self.paired
+        if let i = known.firstIndex(where: { $0.id == id }) { (known[i].name, known[i].system) = (name, system); Self.paired = known }
+        if var line = kvs.dictionary(forKey: Self.prefix + id) {
+            (line["name"], line["system"]) = (name, system)
+            kvs.set(line, forKey: Self.prefix + id)
+        }
+        read()
+    }
+
     private func pairsChanged() {
         read()
         InstantLink.shared.look()
@@ -203,7 +215,7 @@ final class DeviceSync {
     }
 
     private func write(on: Bool) {
-        kvs.set(["name": Self.name, "system": Self.system, "on": on, "seen": Date.now, "key": LinkKey.mine.publicKey.rawRepresentation], forKey: Self.prefix + mine)
+        kvs.set(["name": Self.name, "system": Self.system, "on": on, "seen": Date.now, "key": LinkKey.shown], forKey: Self.prefix + mine)
     }
 
     // MARK: What it says of itself

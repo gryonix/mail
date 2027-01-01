@@ -50,7 +50,7 @@ struct MacSectionBar: View {
     var body: some View {
         SectionStrip(names: names, titles: names.map { TabBarLayout.title[$0] ?? $0 }, chosen: $chosen)
             .frame(height: 36)
-            .glassEffect(.regular, in: .capsule)
+            .frosted(.regular, in: .capsule)
             .padding(.leading, MacListColumn.gap / 2)
             .padding(.trailing, MacListColumn.gap * 1.5)
             .background { ToolbarPlace() }

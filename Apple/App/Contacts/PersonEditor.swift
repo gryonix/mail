@@ -91,12 +91,12 @@ struct PersonEditor: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .cancel) { if changed { focus = nil; dropping = true } else { dismiss() } }
+                    CancelButton { if changed { focus = nil; dropping = true } else { dismiss() } }
                         .confirmationDialog("Отменить внесённые изменения?", isPresented: $dropping, titleVisibility: .visible) {
                             Button("Отменить изменения", role: .destructive) { dismiss() }
                         }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { save() }.disabled(!changed || draft.isEmpty || saving).accessibilityIdentifier("contact.save") }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { save() }.disabled(!changed || draft.isEmpty || saving).accessibilityIdentifier("contact.save") }
             }
         }
         .interactiveDismissDisabled(changed || saving)
@@ -367,7 +367,7 @@ struct PersonEditor: View {
                 Button { addingList = false; withAnimation(Motion.smooth) { _ = draft.lists.insert(g.id) } } label: { Text(g.name).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain)
             }
             .navigationTitle("Добавить в список").inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { addingList = false } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { addingList = false } } }
         }
         #if os(iOS)
         .presentationDetents([.medium, .large])
@@ -502,8 +502,8 @@ private struct PersonLabelPage: View {
             }
             .navigationTitle("Метка").inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } }
-                if let o = own.trimmed.nonEmpty { ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { pick(o) } } }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } }
+                if let o = own.trimmed.nonEmpty { ToolbarItem(placement: .confirmationAction) { ConfirmButton { pick(o) } } }
             }
         }
         #if os(macOS)
@@ -535,7 +535,7 @@ private struct PersonFieldPage: View {
                 section(Self.work)
             }
             .navigationTitle("Добавить поле").inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } } }
         }
         #if os(macOS)
         .frame(width: 300, height: 400)
@@ -565,7 +565,7 @@ private struct PersonCountryPage: View {
             }
             .searchable(text: $words, prompt: "Поиск")
             .navigationTitle("Страна").inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } } }
         }
         #if os(macOS)
         .frame(width: 320, height: 460)

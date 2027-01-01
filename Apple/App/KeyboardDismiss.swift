@@ -10,7 +10,10 @@ enum KeyboardDismissButton {
     private static var button: UIButton?
     private static var searching = false
     /// A note has a bar over the whole width there and its own check mark at the top.
-    static var unwanted = false { didSet { if unwanted { button?.alpha = 0 } } }
+    /// The field for the model has its own way out too, and its button lay under this one.
+    static var unwanted = false { didSet { UIView.animate(withDuration: 0.2) { button?.alpha = up && !unwanted ? 1 : 0 } } }
+    /// The keyboard is there, and the button has its place over it.
+    private static var up = false
 
     static func install() {
         guard !installed else { return }
@@ -41,7 +44,7 @@ enum KeyboardDismissButton {
     }
 
     private static func make() -> UIButton {
-        var config = UIButton.Configuration.glass()
+        var config = if #available(iOS 26.0, *) { UIButton.Configuration.glass() } else { UIButton.Configuration.gray() }
         config.image = UIImage(systemName: "keyboard.chevron.compact.down")
         config.cornerStyle = .capsule
         config.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 14)
@@ -54,13 +57,13 @@ enum KeyboardDismissButton {
     }
 
     private static func move(_ note: Notification) {
-        guard !unwanted else { return }
         guard let window,
               let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let frame = window.convert(end, from: nil)
         // A keyboard that is off the bottom of the screen is not there.
         // A search field has its own way out, at the very place of this button: it lay on the cross.
         guard frame.minY < window.bounds.height - 40, !searching else { hide(note); return }
+        up = true
         let b = button ?? make()
         button = b
         if b.superview !== window { window.addSubview(b) }
@@ -71,11 +74,12 @@ enum KeyboardDismissButton {
         if b.alpha == 0 { b.frame = target.offsetBy(dx: 0, dy: 20) }
         UIView.animate(withDuration: duration) {
             b.frame = target
-            b.alpha = 1
+            b.alpha = unwanted ? 0 : 1
         }
     }
 
     private static func hide(_ note: Notification) {
+        up = false
         guard let b = button else { return }
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
         UIView.animate(withDuration: duration) { b.alpha = 0 } completion: { _ in

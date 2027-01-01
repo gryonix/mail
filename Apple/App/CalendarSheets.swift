@@ -53,7 +53,7 @@ private struct EventSheet: View {
         if let reminder = RemindersStore.shared.reminder(forEventID: event.eventID) {
             ReminderCard(reminderID: reminder.id, done: done)
         } else {
-            EventDetailView(model: model, event: event, done: done)
+            EventDetailView(model: model, event: event, done: done).handoff(event: event)
         }
     }
 }
@@ -66,6 +66,7 @@ extension View {
                 #if os(macOS)
                 .presentationBackground(.ultraThinMaterial)
                 #endif
+                .grown(Grow.event(e))
         }
     }
 }
@@ -212,7 +213,7 @@ struct CalendarsSheet: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    CloseButton { dismiss() }
                 }
             }
         }

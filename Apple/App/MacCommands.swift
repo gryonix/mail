@@ -223,7 +223,7 @@ struct MacCommands: Commands {
     }
 
     private func junk() {
-        if several { Task { for m in store.lettersForBatch(store.macSelection) { await store.markJunk(m) } } }
+        if several { let all = store.lettersForBatch(store.macSelection); Task { await store.junkAll(all) } }
         else if let m = message { Task { await store.markJunk(m) } }
     }
 

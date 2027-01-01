@@ -89,7 +89,7 @@ struct PersonFacePage: View {
                 .padding(20)
             }
             .navigationTitle("Выбор аватара").inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } } }
             .navigationDestination(item: $cropping) { c in PersonCropPage(image: c.image, done: finish) }
             .navigationDestination(isPresented: $making.shown()) { if let making { PersonFaceMaker(face: making, done: finish) } }
         }

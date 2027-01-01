@@ -33,6 +33,7 @@ enum UrgentAlarms {
 
     /// Asks once, when the person first marks a reminder urgent.
     static func askIfNeeded() async {
+        guard #available(iOS 26.0, *) else { return }
         if AlarmManager.shared.authorizationState == .notDetermined { _ = try? await AlarmManager.shared.requestAuthorization() }
     }
 
@@ -40,6 +41,8 @@ enum UrgentAlarms {
 
     /// One pass at a time: two at once would each set an alarm, and only one of them could be taken off again.
     static func reschedule(_ items: [Reminder]) {
+        // Before iOS 26 no app may ring like the Clock: an urgent reminder comes as the others do.
+        guard #available(iOS 26.0, *) else { return }
         let before = last
         last = Task {
             await before?.value
@@ -47,6 +50,7 @@ enum UrgentAlarms {
         }
     }
 
+    @available(iOS 26.0, *)
     private static func pass(_ items: [Reminder]) async {
         // Not read yet is not "none": the alarms stay.
         guard RemindersStore.shared.loaded else { return }
@@ -112,7 +116,7 @@ enum UrgentAlarms {
         scheduled = now
         DebugLog.write("urgent alarms: \(now.count) wanted, \((try? manager.alarms.count) ?? -1) held by iOS")
         // What the alarm rings now, the island and the notification leave to it, and the other way round.
-        ReminderNotifier.reschedule(RemindersStore.shared.items)
+        if RemindersStore.shared.loaded { ReminderNotifier.reschedule(RemindersStore.shared.items) }
     }
 }
 #endif

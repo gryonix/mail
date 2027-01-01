@@ -114,7 +114,11 @@ struct CalendarTimeline: View {
     @State private var confirmDelete: CalEvent?
     /// How far the finger has pulled the columns sideways, and whether they are
     /// still settling after it let go.
-    @State private var drag: CGFloat = 0
+    @State private var slide = Slide()
+    private var drag: CGFloat {
+        get { slide.x }
+        nonmutating set { slide.x = newValue }
+    }
     @State private var settling = false
     @State private var viewWidth: CGFloat = 390
     @Environment(\.colorScheme) private var scheme
@@ -178,13 +182,21 @@ struct CalendarTimeline: View {
     }
     /// Where a page stands sideways: whole pages side by side for one day; for several days
     /// the strip only moves with the finger.
-    private func pageX(_ p: Int, _ width: CGFloat) -> CGFloat { multi ? 0 : CGFloat(p) * width + drag }
+    private func pageX(_ p: Int, _ width: CGFloat) -> CGFloat { multi ? 0 : CGFloat(p) * width }
     /// How far a turn slides: a whole page for one day, one column for several.
     /// The width of one day's column in the strip.
     private var dayColumn: CGFloat { max((viewWidth - gutter - 8) / CGFloat(pageSize), 1) }
     private var slideWidth: CGFloat {
         if byWeek { return max(viewWidth - gutter - 8, 1) }
         return multi ? max((viewWidth - gutter - 8) / CGFloat(pageSize), 1) : max(viewWidth, 1)
+    }
+
+    /// The columns of several days, from the ones waiting at the left to those at the right, each by its day: once a turn
+    /// is over every column is still the same one a place further, and only the day that came new is drawn. Until 2026-12-31
+    /// they went by their places, and at the end of every turn all of them were made again: a stop of up to a tenth of a second.
+    private struct Column: Identifiable { let id: Date; let index: Int }
+    private var columns: [Column] {
+        (-1...1).flatMap { p in pageDays(p).enumerated().map { Column(id: $1, index: $0 + baseIndex(p)) } }
     }
 
     @State private var settleGeneration = 0
@@ -361,7 +373,9 @@ struct CalendarTimeline: View {
                 GeometryReader { geo in
                     let cw = (geo.size.width - gutter - 8) / CGFloat(pageSize)
                     ZStack(alignment: .topLeading) {
-                        ForEach(pages) { page($0.place, columnWidth: cw, width: geo.size.width) }
+                        if multi { several(columnWidth: cw, width: geo.size.width) } else {
+                            ForEach(pages) { page($0.place, columnWidth: cw, width: geo.size.width) }.modifier(Slid(slide: slide))
+                        }
                     }
                     .coordinateSpace(name: "hours")
                     .frame(width: geo.size.width, height: hour * 24, alignment: .topLeading)
@@ -399,7 +413,13 @@ struct CalendarTimeline: View {
             }
             .onScrollGeometryChange(for: CGFloat.self) {
                 ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded()
-            } action: { _, h in if h > 0 { seenHeight = h } }
+            } action: { _, h in
+                guard h > 0 else { return }
+                let first = seenHeight == 0
+                seenHeight = h
+                // Before the first picture: the day used to slide in at midnight and jump to its hour on the way.
+                if first { position.scrollTo(y: start()) }
+            }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { probe.viewHeight = $0.height; probe.width = $0.width }
             .onAppear { landed = days; scroll(animated: false) }
             .onChange(of: focus) { _, _ in scroll(animated: false) }
@@ -414,53 +434,92 @@ struct CalendarTimeline: View {
             slide(from: old, to: new)
         }
         .gesture(SideSwipeGesture(action: swiped))
-        .confirmationDialog("Повторяющееся событие", isPresented: Binding(
-            get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
-            Button("Только это событие", role: .destructive) { remove(futures: false) }
-            Button("Это и все будущие", role: .destructive) { remove(futures: true) }
-            Button("Отмена", role: .cancel) {}
-        }
+        #if DEBUG
+        // `-gmTurnDays`: the finger's part played by the app, day after day, to measure what a turn costs.
+        .task { await turnForMeasuring() }
+        #endif
     }
 
-    /// One page of the hours: the grid, the events, the line of now. The page
-    /// before and the page after stand beside this one, out of sight.
-    private func page(_ p: Int, columnWidth cw: CGFloat, width: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            // The hours stay where they are while the columns slide (several days).
-            if !multi || p == 0 {
-                HoursGrid(hour: hour, gutter: gutter, labels: labels)
-                    .equatable()
-                    .contentShape(Rectangle())
-                    .onTapGesture { selectedID = nil; pasteSpot = nil }
+    #if DEBUG
+    private func turnForMeasuring() async {
+        guard ProcessInfo.processInfo.arguments.contains("-gmTurnDays") else { return }
+        try? await Task.sleep(for: .seconds(6))
+        for round in 0..<24 {
+            let way: CGFloat = round % 12 < 6 ? -1 : 1, whole = slideWidth * way
+            for i in 1...10 {
+                swiped(.changed(whole * 0.07 * CGFloat(i)))
+                try? await Task.sleep(for: .milliseconds(16))
             }
+            swiped(.ended(whole * 0.7, way * 900))
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+    }
+    #endif
+
+    /// Several days: the hours stay where they are while the columns slide, the days before and after out of sight at the sides.
+    private func several(columnWidth cw: CGFloat, width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            hours
             ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    Kept(key: LayerKey(days: pageDays(p), events: pageDays(p).map { eventsOn($0) }, base: baseIndex(p), hour: hour, width: cw,
-                                       dark: scheme == .dark, selected: p == 0 ? selectedID : nil,
-                                       moving: edit?.handle == .move ? edit?.event.id : nil, cut: model.clip?.cut == true ? model.clip?.event.id : nil)) {
-                        eventLayer(page: p, columnWidth: cw)
+                ForEach(columns) { c in
+                    ZStack(alignment: .topLeading) {
+                        events(of: c.id, onScreen: (0..<pageSize).contains(c.index), columnWidth: cw)
+                        // A line on each day's left edge, as in the system calendar.
+                        if strip { Rectangle().fill(.quaternary).frame(width: 1, height: hour * 24).offset(x: gutter) }
+                        nowLine(day: c.id, first: c.index == 0, width: cw)
                     }
-                    .equatable()
-                    if p == 0 {
-                        if let edit { editPreview(edit, columnWidth: cw) }
-                    }
-                    ForEach(Array(pageDays(p).enumerated()), id: \.offset) { index, day in
-                        if strip {
-                            // A line on each day's left edge, as in the system calendar.
-                            Rectangle().fill(.quaternary).frame(width: 1, height: hour * 24)
-                                .offset(x: gutter + cw * CGFloat(index + baseIndex(p)))
-                        }
-                        nowLine(day: day, x: gutter + cw * CGFloat(index + baseIndex(p)), width: cw)
-                    }
+                    .offset(x: cw * CGFloat(c.index))
+                    // With the mask open for the picked event's shadow the neighbours would show beside the columns.
+                    .opacity(isOpen && !(0..<pageSize).contains(c.index) ? 0 : 1)
                 }
-                .offset(x: multi ? drag : 0)
+                if let edit { editPreview(edit, columnWidth: cw) }
             }
             .frame(width: width, height: hour * 24, alignment: .topLeading)
-            // Columns going out at the left pass under the hour labels, not over them. At rest the
-            // picked event's shadow may reach past the columns.
-            .mask(alignment: .topLeading) {
-                if p == 0, selectedID != nil, !settling, drag == 0 { Rectangle().padding(-24) } else { sideMask }
+            .modifier(Slid(slide: slide))
+            .mask(alignment: .topLeading) { columnMask }
+            menus(columnWidth: cw)
+        }
+        .frame(width: width, height: hour * 24, alignment: .topLeading)
+    }
+
+    private var hours: some View {
+        HoursGrid(hour: hour, gutter: gutter, labels: labels)
+            .equatable()
+            .contentShape(Rectangle())
+            .onTapGesture { selectedID = nil; pasteSpot = nil }
+    }
+
+    /// Columns going out at the left pass under the hour labels, not over them. At rest the picked event's shadow may reach
+    /// past the columns.
+    private var isOpen: Bool { selectedID != nil && !settling && drag == 0 }
+    @ViewBuilder private var columnMask: some View {
+        if isOpen { Rectangle().padding(-24) } else { sideMask }
+    }
+
+    private func events(of day: Date, onScreen: Bool, columnWidth cw: CGFloat) -> some View {
+        let all = eventsOn(day)
+        return Kept(key: LayerKey(day: day, events: all, hour: hour, width: cw, dark: scheme == .dark,
+                                  selected: onScreen ? all.first { $0.id == selectedID }?.id : nil,
+                                  moving: edit?.handle == .move ? all.first { $0.id == edit?.event.id }?.id : nil,
+                                  cut: model.clip?.cut == true ? all.first { $0.id == model.clip?.event.id }?.id : nil)) {
+            eventLayer(day, onScreen: onScreen, columnWidth: cw)
+        }
+        .equatable()
+    }
+
+    /// One day with its hours. The page before and the page after stand beside this one, out of sight.
+    private func page(_ p: Int, columnWidth cw: CGFloat, width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            hours
+            ZStack(alignment: .topLeading) {
+                if let day = pageDays(p).first {
+                    events(of: day, onScreen: p == 0, columnWidth: cw)
+                    if p == 0, let edit { editPreview(edit, columnWidth: cw) }
+                    nowLine(day: day, first: true, width: cw)
+                }
             }
+            .frame(width: width, height: hour * 24, alignment: .topLeading)
+            .mask(alignment: .topLeading) { if p == 0 { columnMask } else { sideMask } }
             if p == 0 { menus(columnWidth: cw) }
         }
         .frame(width: width, height: hour * 24, alignment: .topLeading)
@@ -469,7 +528,7 @@ struct CalendarTimeline: View {
 
     /// All that the events of a page are drawn from.
     private struct LayerKey: Equatable {
-        let days: [Date], events: [[CalEvent]], base: Int, hour: CGFloat, width: CGFloat, dark: Bool
+        let day: Date, events: [CalEvent], hour: CGFloat, width: CGFloat, dark: Bool
         let selected: String?, moving: String?, cut: String?
     }
 
@@ -481,25 +540,25 @@ struct CalendarTimeline: View {
                 // Each day's name over its own column, moving with the columns.
                 let cw = dayColumn
                 ZStack(alignment: .topLeading) {
-                    ForEach(-1...1, id: \.self) { p in
-                        ForEach(Array(pageDays(p).enumerated()), id: \.offset) { index, day in
-                            dayTitle(day, narrow: cw < 70)
-                                .frame(width: cw, height: titleHeight)
-                                .overlay(alignment: .leading) {
-                                    if strip { Rectangle().fill(.quaternary).frame(width: 1) }
-                                }
-                                .offset(x: gutter + cw * CGFloat(index + baseIndex(p)) + drag)
-                        }
+                    ForEach(columns) { c in
+                        dayTitle(c.id, narrow: cw < 70)
+                            .frame(width: cw, height: titleHeight)
+                            .overlay(alignment: .leading) {
+                                if strip { Rectangle().fill(.quaternary).frame(width: 1) }
+                            }
+                            .offset(x: gutter + cw * CGFloat(c.index))
                     }
                 }
                 .frame(width: viewWidth, height: titleHeight, alignment: .topLeading)
+                .modifier(Slid(slide: slide))
                 .mask(alignment: .topLeading) { sideMask }
             } else {
                 ForEach(pages) { page in
                     titles(pageDays(page.place))
                         .frame(width: viewWidth, height: titleHeight)
-                        .offset(x: CGFloat(page.place) * viewWidth + drag)
+                        .offset(x: CGFloat(page.place) * viewWidth)
                 }
+                .modifier(Slid(slide: slide))
             }
         }
         .frame(height: titleHeight, alignment: .topLeading)
@@ -573,15 +632,15 @@ struct CalendarTimeline: View {
             if multi {
                 let cw = dayColumn
                 ZStack(alignment: .topLeading) {
-                    ForEach(-1...1, id: \.self) { p in
-                        ForEach(Array(pageDays(p).enumerated()), id: \.offset) { index, day in
-                            allDayColumn(day, narrow: cw < 70)
-                                .frame(width: cw, alignment: .top)
-                                .offset(x: gutter + cw * CGFloat(index + baseIndex(p)) + drag)
-                        }
+                    ForEach(columns) { c in
+                        Kept(key: allDayKey(c.id, width: cw)) { allDayColumn(c.id, narrow: cw < 70) }
+                            .equatable()
+                            .frame(width: cw, alignment: .top)
+                            .offset(x: gutter + cw * CGFloat(c.index))
                     }
                 }
                 .frame(width: viewWidth, height: allDayHeight, alignment: .topLeading)
+                .modifier(Slid(slide: slide))
                 .mask(alignment: .topLeading) { sideMask }
                 .background(.background)
                 .overlay(alignment: .bottom) { Divider() }
@@ -593,23 +652,27 @@ struct CalendarTimeline: View {
             } else {
                 ForEach(pages) { page in
                     let p = page.place, ds = pageDays(p), height = allDayHeight(of: ds)
-                    if height > 0 {
-                        Kept(key: LayerKey(days: ds, events: ds.map { eventsOn($0).filter(\.allDay) }, base: 0, hour: allDayPill, width: viewWidth,
-                                           dark: scheme == .dark, selected: nil, moving: nil, cut: nil)) { allDayPage(ds) }
+                    if height > 0, let day = ds.first {
+                        Kept(key: allDayKey(day, width: viewWidth)) { allDayPage(ds) }
                             .equatable()
                             .frame(width: viewWidth, height: height, alignment: .top)
                             .background(.background)
                             .overlay(alignment: .bottom) { Divider() }
-                            .offset(x: CGFloat(p) * viewWidth + drag)
+                            .offset(x: CGFloat(p) * viewWidth)
                     } else {
-                        Divider().frame(width: viewWidth).offset(x: CGFloat(p) * viewWidth + drag)
+                        Divider().frame(width: viewWidth).offset(x: CGFloat(p) * viewWidth)
                     }
                 }
+                .modifier(Slid(slide: slide))
             }
         }
         // Several days side by side share one strip, which grows and shrinks as they move.
         .frame(width: viewWidth, height: multi ? allDayHeight : nil, alignment: .topLeading)
         .clipped()
+    }
+
+    private func allDayKey(_ day: Date, width: CGFloat) -> LayerKey {
+        LayerKey(day: day, events: eventsOn(day).filter(\.allDay), hour: narrow ? narrowPill : allDayPill, width: width, dark: scheme == .dark, selected: nil, moving: nil, cut: nil)
     }
 
     /// The height of one all-day event (measured on the system calendar), and of one in a narrow column of a week.
@@ -630,6 +693,9 @@ struct CalendarTimeline: View {
     /// Between the heights of the two places the page is at now. In a straight line from one to the other, so
     /// that the settling, which only knows where it ends, keeps in step with the page.
     private var allDayHeight: CGFloat {
+        // The same whichever way it goes: then the finger's movement is none of this view's business.
+        let still = allDayHeight(of: shown), reach = strip ? Self.stripReach : 1
+        if (1...reach).allSatisfy({ allDayHeight(of: standing($0)) == still && allDayHeight(of: standing(-$0)) == still }) { return still }
         let wide = strip ? dayColumn : slideWidth
         let at = -drag / wide, before = at.rounded(.down)
         let a = allDayHeight(of: standing(Int(before)))
@@ -681,6 +747,7 @@ struct CalendarTimeline: View {
             .opacity(e.pageOpacity)
         }
         .buttonStyle(.plain)
+        .grows(Grow.event(e))
     }
 
     /// A single day's, two in a row; the last of an odd number has the whole row.
@@ -749,56 +816,23 @@ struct CalendarTimeline: View {
 
     private struct Placed: Identifiable {
         let event: CalEvent
-        let y: CGFloat
-        let height: CGFloat
-        let column: Int
-        let columns: Int
+        let at: HourPlace
+        var y: CGFloat { at.y }
+        var height: CGFloat { at.height }
         var id: String { event.id }
     }
 
-    /// Where each timed event goes. Events that overlap in time stand side by
-    /// side, each in its own column, sharing the width.
+    /// Where each timed event goes (`HourPlace`).
     private func placed(_ day: Date) -> [Placed] {
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: day)
         let dayEnd = cal.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
-        struct Item { let e: CalEvent; let s: Date; let f: Date }
-        let items = eventsOn(day).filter { !$0.allDay }.map { e -> Item in
+        let items = eventsOn(day).filter { !$0.allDay }.map { e -> (event: CalEvent, from: Date, to: Date) in
             let s = max(e.start, dayStart)
-            let f = max(min(e.end, dayEnd), s.addingTimeInterval(20 * 60))
-            return Item(e: e, s: s, f: f)
-        }.sorted { $0.s < $1.s }
-
-        var out: [Placed] = []
-        var group: [Item] = []
-        var groupEnd = Date.distantPast
-        func flush() {
-            guard !group.isEmpty else { return }
-            var columnEnds: [Date] = []
-            var assigned: [(Item, Int)] = []
-            for item in group {
-                if let c = columnEnds.firstIndex(where: { $0 <= item.s }) {
-                    columnEnds[c] = item.f
-                    assigned.append((item, c))
-                } else {
-                    columnEnds.append(item.f)
-                    assigned.append((item, columnEnds.count - 1))
-                }
-            }
-            for (item, c) in assigned {
-                let y = item.s.timeIntervalSince(dayStart) / 3600 * hour
-                let h = max(item.f.timeIntervalSince(item.s) / 3600 * hour, min(24, max(hour * 0.75, 12)))
-                out.append(Placed(event: item.e, y: y, height: h, column: c, columns: columnEnds.count))
-            }
-            group = []
-        }
-        for item in items {
-            if item.s >= groupEnd { flush() }
-            group.append(item)
-            groupEnd = max(groupEnd, item.f)
-        }
-        flush()
-        return out
+            return (e, s, max(min(e.end, dayEnd), s.addingTimeInterval(20 * 60)))
+        }.sorted { $0.from != $1.from ? $0.from < $1.from : $0.to > $1.to }
+        let places = HourPlace.places(items.map { ($0.from, $0.to) }, since: dayStart, hour: hour, lowest: min(24, max(hour * 0.75, 12)))
+        return zip(items, places).map { Placed(event: $0.event, at: $1) }
     }
 
     /// Every block with the day column it is in.
@@ -807,12 +841,13 @@ struct CalendarTimeline: View {
     }
 
     private func frame(_ p: Placed, index: Int, columnWidth cw: CGFloat) -> CGRect {
-        let w = cw / CGFloat(p.columns)
-        return CGRect(x: gutter + cw * CGFloat(index) + w * CGFloat(p.column), y: p.y + 1, width: w - 3, height: p.height - 2)
+        let (x, w) = p.at.span(in: cw)
+        return CGRect(x: gutter + cw * CGFloat(index) + x, y: p.y + 1, width: w - 3, height: p.height - 2)
     }
 
     /// What an event block looks like; `solid` is the picked-up state.
-    private func face(_ event: CalEvent, height: CGFloat, width: CGFloat, solid: Bool) -> some View {
+    /// `clear`: how much of its top no other event lies over.
+    private func face(_ event: CalEvent, height: CGFloat, width: CGFloat, solid: Bool, clear: CGFloat = .infinity) -> some View {
         // As in the system calendar: title and time in the colour of the calendar
         // on a tint of it; white on the colour itself when the event is picked up.
         let ink: Color = solid ? .white : event.ink(dark: scheme == .dark)
@@ -828,18 +863,26 @@ struct CalendarTimeline: View {
                 Capsule().fill(solid ? .white : event.stick(dark: scheme == .dark)).frame(width: compact ? 2 : 3)
             }
             Group {
-                if compact || height <= 44 {
-                    title(event).font(compact || height < 20 ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
-                        .lineLimit(compact ? max(Int(height / 13), 1) : 1)
+                if compact || height <= 38 {
+                    title(event, room: width - (compact ? 11 : 21), small: compact || height < 20).font(compact || height < 20 ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
+                        // Under 36 points a word would stand letter under letter: one line there.
+                        .lineLimit(compact && width >= 36 ? max(Int(min(clear, height) / 13), 1) : 1)
                 } else {
-                    // As in the system calendar: the whole title, the place (else the notes) under it, and the
-                    // time when there is room for it too, or when there is nothing else to say.
-                    let about = about(event)
+                    // As in the system calendar: the whole title, the place (else the notes) under it, and the time
+                    // where all of it has room. The title goes before the time: what does not fit whole is left out,
+                    // and nothing sticks out of the block.
+                    let about = about(event), marks = width >= 90
+                    // Inside of it: less the bar, the space after it and the margins.
+                    let line = Self.timeWidth(event, marks: marks) <= width - 21
                     ViewThatFits(in: .vertical) {
-                        words(event, about: about, time: true, solid: solid, marks: width >= 90, whole: true)
-                        words(event, about: about, time: about == nil, solid: solid, marks: width >= 90, whole: true)
-                        words(event, about: about, time: about == nil, solid: solid, marks: width >= 90, whole: false)
+                        words(event, room: width - 21, about: about, time: line ? .line : .two, solid: solid, marks: marks, whole: true)
+                        if about != nil { words(event, room: width - 21, about: about, time: .none, solid: solid, marks: marks, whole: true) }
+                        words(event, room: width - 21, about: nil, time: line ? .line : .start, solid: solid, marks: marks, whole: true)
+                        words(event, room: width - 21, about: nil, time: .none, solid: solid, marks: marks, whole: true)
+                        words(event, room: width - 21, about: nil, time: .none, solid: solid, marks: marks, whole: false)
                     }
+                    .frame(maxHeight: min(clear, height) - 3, alignment: .top)
+                    .padding(.bottom, -3)
                 }
             }
             .foregroundStyle(ink)
@@ -855,8 +898,10 @@ struct CalendarTimeline: View {
         .opacity(solid ? event.replyOpacity : event.pageOpacity)
     }
 
-    private func title(_ event: CalEvent) -> some View {
-        Text(event.title.isEmpty ? String(localized: "Без названия") : event.title).strikethrough(event.looksStruck)
+    private func title(_ event: CalEvent, room: CGFloat, small: Bool = false) -> some View {
+        let font = UIFont.preferredFont(forTextStyle: small ? .caption2 : .subheadline)
+        let name = event.title.isEmpty ? String(localized: "Без названия") : event.title
+        return Text(SoftHyphens.put(into: name, room: room, font: .systemFont(ofSize: font.pointSize, weight: .semibold))).strikethrough(event.looksStruck).accessibilityLabel(name)
     }
 
     /// What the block says under the title: the address, else the notes without their links.
@@ -869,12 +914,21 @@ struct CalendarTimeline: View {
         return said.isEmpty ? nil : ("text.alignleft", said)
     }
 
+    private enum TimeWords { case none, line, two, start }
+
+    /// How wide "10:00–11:00" is, with its clock.
+    private static func timeWidth(_ event: CalEvent, marks: Bool) -> CGFloat {
+        let text = event.start.formatted(.dateTime.hour().minute()) + "–" + event.end.formatted(.dateTime.hour().minute())
+        let font = UIFont.preferredFont(forTextStyle: .caption1)
+        return ((text as NSString).size(withAttributes: [.font: font]).width + (marks ? font.pointSize + 4 : 0)).rounded(.up)
+    }
+
     /// `marks`: with the small symbols; a narrow block keeps the room for the words.
     /// `whole`: every line in full, to see whether it fits; otherwise the last words give way.
-    private func words(_ event: CalEvent, about: (symbol: String, text: String)?, time: Bool, solid: Bool, marks: Bool, whole: Bool) -> some View {
+    private func words(_ event: CalEvent, room: CGFloat, about: (symbol: String, text: String)?, time: TimeWords, solid: Bool, marks: Bool, whole: Bool) -> some View {
         let from = event.start.formatted(.dateTime.hour().minute()), to = event.end.formatted(.dateTime.hour().minute())
-        return VStack(alignment: .leading, spacing: 1) {
-            title(event).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: whole).layoutPriority(1)
+        return VStack(alignment: .leading, spacing: 0) {
+            title(event, room: room).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: whole).layoutPriority(1)
             Group {
                 if let about {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -882,13 +936,16 @@ struct CalendarTimeline: View {
                         Text(about.text).fixedSize(horizontal: false, vertical: whole)
                     }
                 }
-                if time {
+                if time != .none {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        if marks { Image(systemName: "clock").imageScale(.small) }
-                        // Too narrow for one line: the two times under each other, without the dash.
-                        ViewThatFits(in: .horizontal) {
-                            Text("\(from)–\(to)")
-                            VStack(alignment: .leading, spacing: 0) { Text(from); Text(to) }
+                        if marks { ClockSign() }
+                        Group {
+                            switch time {
+                            // Too narrow for one line: under each other. No room for that either: when it begins.
+                            case .two: VStack(alignment: .leading, spacing: 0) { Text("\(from)–"); Text(to) }
+                            case .start: Text(from)
+                            default: Text("\(from)–\(to)")
+                            }
                         }
                         .lineLimit(1)
                     }
@@ -899,27 +956,26 @@ struct CalendarTimeline: View {
         }
     }
 
-    private func eventLayer(page: Int, columnWidth cw: CGFloat) -> some View {
+    private func eventLayer(_ day: Date, onScreen: Bool, columnWidth cw: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(pageDays(page).enumerated()), id: \.offset) { index, day in
-                ForEach(placed(day)) { p in
-                    let f = frame(p, index: index + baseIndex(page), columnWidth: cw)
-                    let selected = page == 0 && selectedID == p.event.id
-                    let ghost = edit.map { $0.event.id == p.event.id && $0.handle == .move } ?? false
-                    face(p.event, height: f.height, width: f.width, solid: selected)
-                        // Lifted off the page while picked, as in the system calendar; pale while cut.
-                        .shadow(color: .black.opacity(selected ? 0.22 : 0), radius: 10, y: 6)
-                        .opacity(ghost || (model.clip?.cut == true && model.clip?.event.id == p.event.id) ? 0.3 : 1)
-                        .onTapGesture(coordinateSpace: .local) { at in
-                            if selectedID != nil { selectedID = nil }
-                            // A reminder's round box ticks it off; the rest of the block opens it.
-                            else if p.event.isReminder && at.x < 30 { p.event.toggleReminder() }
-                            else { open(p.event) }
-                        }
-                        .overlay { if selected { handleDots(p.event, width: f.width, height: f.height) } }
-                        .offset(x: f.minX, y: f.minY)
-                        .accessibilityAddTraits(.isButton)
-                }
+            ForEach(placed(day)) { p in
+                let f = frame(p, index: 0, columnWidth: cw)
+                let selected = onScreen && selectedID == p.event.id
+                let ghost = edit.map { $0.event.id == p.event.id && $0.handle == .move } ?? false
+                face(p.event, height: f.height, width: f.width, solid: selected, clear: p.at.clear)
+                    // Lifted off the page while picked, as in the system calendar; pale while cut.
+                    .shadow(color: .black.opacity(selected ? 0.22 : 0), radius: 10, y: 6)
+                    .opacity(ghost || (model.clip?.cut == true && model.clip?.event.id == p.event.id) ? 0.3 : 1)
+                    .onTapGesture(coordinateSpace: .local) { at in
+                        if selectedID != nil { selectedID = nil }
+                        // A reminder's round box ticks it off; the rest of the block opens it.
+                        else if p.event.isReminder && at.x < 30 { p.event.toggleReminder() }
+                        else { open(p.event) }
+                    }
+                    .grows(Grow.event(p.event), corner: 7)
+                    .overlay { if selected { handleDots(p.event, width: f.width, height: f.height) } }
+                    .offset(x: f.minX, y: f.minY)
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -984,7 +1040,7 @@ struct CalendarTimeline: View {
         case .began:
             holds += 1
             let cw = columnWidth
-            if let hit = allPlaced().first(where: { frame($0.block, index: $0.index, columnWidth: cw).contains(spot) }) {
+            if let hit = allPlaced().last(where: { frame($0.block, index: $0.index, columnWidth: cw).contains(spot) }) {
                 pasteSpot = nil
                 selectedID = hit.block.event.id
                 Haptics.play(.selection)
@@ -1146,6 +1202,13 @@ struct CalendarTimeline: View {
         if edit == nil, pick == nil, !settling, let picked = selectedPlacement(columnWidth: cw) {
             EditMenuPresenter(key: "\(holds) \(picked.event.id)") { eventMenu(picked.event) }
                 .frame(width: picked.frame.width, height: picked.frame.height)
+                // At the event itself: asked of the whole view, the question pointed at its top edge (2026-12-30).
+                .confirmationDialog("Повторяющееся событие", isPresented: Binding(
+                    get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
+                    Button("Только это событие", role: .destructive) { remove(futures: false) }
+                    Button("Это и все будущие", role: .destructive) { remove(futures: true) }
+                    Button("Отмена", role: .cancel) {}
+                }
                 .offset(x: picked.frame.minX, y: picked.frame.minY)
         }
         if let spot = pasteSpot {
@@ -1254,15 +1317,15 @@ struct CalendarTimeline: View {
     // MARK: Now
 
     @ViewBuilder
-    private func nowLine(day: Date, x: CGFloat, width: CGFloat) -> some View {
+    private func nowLine(day: Date, first: Bool, width: CGFloat) -> some View {
         if Calendar.current.isDateInToday(day) {
             TimelineView(.everyMinute) { context in
                 let cal = Calendar.current
                 let minutes = Double(cal.component(.hour, from: context.date) * 60 + cal.component(.minute, from: context.date))
                 ZStack(alignment: .topLeading) {
-                    Rectangle().fill(.red).frame(width: width + (x == gutter ? 4 : 0), height: 1.5)
-                        .offset(x: x - (x == gutter ? 4 : 0))
-                    if x == gutter {
+                    Rectangle().fill(.red).frame(width: width + (first ? 4 : 0), height: 1.5)
+                        .offset(x: gutter - (first ? 4 : 0))
+                    if first {
                         Text(context.date, format: .dateTime.hour().minute())
                             .font(.caption.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -1278,27 +1341,28 @@ struct CalendarTimeline: View {
 
     // MARK: Scrolling
 
-    /// Today opens two hours before now; another day at its first event, or
+    /// Today opens with now in the middle; another day at its first event, or
     /// at eight in the morning.
     private func scroll(animated: Bool) {
-        let cal = Calendar.current
-        let target: Int
-        if shown.contains(where: cal.isDateInToday) {
-            target = max(0, cal.component(.hour, from: .now) - 2)
-        } else if let first = shown.flatMap({ eventsOn($0).filter { !$0.allDay }.map(\.start) }).min() {
-            target = max(0, cal.component(.hour, from: max(first, cal.startOfDay(for: firstDay))) - 1)
-        } else {
-            target = 8
-        }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(animated ? 0 : 80))
-            let y = CGFloat(target) * hour
+            let y = start()
             if animated {
                 withAnimation(Motion.smooth) { position.scrollTo(y: y) }
             } else {
                 position.scrollTo(y: y)
             }
         }
+    }
+
+    private func start() -> CGFloat {
+        let cal = Calendar.current
+        if shown.contains(where: cal.isDateInToday) {
+            let now = CGFloat(Date.now.timeIntervalSince(cal.startOfDay(for: .now)) / 3600) * hour
+            return min(max(now - seen / 2, 0), max(hour * 24 - seen, 0))
+        }
+        guard let first = shown.flatMap({ eventsOn($0).filter { !$0.allDay }.map(\.start) }).min() else { return 8 * hour }
+        return CGFloat(max(0, cal.component(.hour, from: max(first, cal.startOfDay(for: firstDay))) - 1)) * hour
     }
 }
 
@@ -1315,6 +1379,22 @@ extension View {
 
 /// A part of a page that is made again only when what it is drawn from changes: the page around it is worked
 /// out anew at both ends of every turn.
+/// How far the pages are pulled sideways. In an object of its own: it changes in every frame, and only what moves asks for it.
+@MainActor @Observable
+private final class Slide { var x: CGFloat = 0 }
+
+private struct Slid: ViewModifier {
+    let slide: Slide
+    func body(content: Content) -> some View { content.modifier(Shift(x: slide.x)) }
+
+    /// Moves the drawing as a whole. With `.offset` every word and block in it was given its new place in every frame.
+    private struct Shift: GeometryEffect {
+        var x: CGFloat
+        var animatableData: CGFloat { get { x } set { x = newValue } }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: x, y: 0)) }
+    }
+}
+
 private struct Kept<Key: Equatable, Content: View>: View, Equatable {
     let key: Key
     @ViewBuilder let content: () -> Content

@@ -51,7 +51,7 @@ enum BackgroundMail {
                 if !Task.isCancelled { await PushRelay.sync(store: MailStore.shared) }
                 if !Task.isCancelled { await RemindersStore.shared.reload() }
                 if !Task.isCancelled { await DayBrief.plan() }
-                if !Task.isCancelled { await PeopleCopy.shared.run() }
+                if !Task.isCancelled { await AccountCopies.run() }
                 task.setTaskCompleted(success: ok)
             }
             task.expirationHandler = { work.cancel() }
@@ -264,6 +264,9 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let content = response.notification.request.content
+        #if os(iOS)
+        if Thread.isMainThread, MainActor.assumeIsolated({ Arrival.wasTaken(response) }) { return completionHandler() }
+        #endif
         // A reminder's buttons: tick it off, or move it an hour or a day on, without opening the app.
         if let reminderID = content.userInfo["reminderID"] as? String {
             let action = response.actionIdentifier
@@ -332,18 +335,27 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
             }
             return
         }
+        nonisolated(unsafe) let info = Self.said(content)
+        DebugLog.write("tap")
+        // At once: a turn of the loop later the app has drawn itself as it was left.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { Self.open(info) }
+            return completionHandler()
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { Self.open(info) }
+            completionHandler()
+        }
+    }
+
+    static func said(_ content: UNNotificationContent) -> [AnyHashable: Any] {
         var data = content.userInfo
         // What the banner showed: sender and subject, for notices sent before the
         // extension copied them into the data.
         data["shownTitle"] = content.title
         data["shownSubtitle"] = content.subtitle
         data["shownBody"] = content.body
-        nonisolated(unsafe) let info = data
-        DebugLog.write("tap")
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated { Self.open(info) }
-            completionHandler()
-        }
+        return data
     }
 
     /// What a tap does with the notification's data; on the main thread.
@@ -387,8 +399,27 @@ extension MailStore {
     /// not running): keep it until `start()` is done, then follow it.
     func route(_ target: NotificationTarget) {
         DebugLog.write("route: started=\(hasStarted)")
+        // A letter the phone has needs nothing else: in place before the app is drawn, started or not.
+        if let mailbox = target.mailbox, let uid = target.uid, accounts.contains(where: { $0.id == target.account }),
+           let header = tappedLetter(account: target.account, mailbox: knownMailbox(mailbox, of: target.account), uid: uid, match: target) {
+            return place(header)
+        }
+        expect(target)
         guard hasStarted else { pendingNotification = target; return }
         follow(target)
+    }
+
+    /// Not on the phone yet: its page is shown with what the notice said. Not for long, whatever the network does.
+    private func expect(_ target: NotificationTarget) {
+        #if os(iOS)
+        guard target.uid != nil, target.sender != nil || target.subject != nil else { return }
+        stoppedWaiting = false
+        expected = target
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if expected?.uid == target.uid, expected?.account == target.account { expected = nil }
+        }
+        #endif
     }
 
     func followPendingNotification() {
@@ -439,6 +470,7 @@ extension MailStore {
     private func openTapped(account: String, mailbox: String, uid: UInt32, match: NotificationTarget?) async {
         let asked = Date.now
         let box = knownMailbox(mailbox, of: account)
+        defer { expected = nil }
         if let header = tappedLetter(account: account, mailbox: box, uid: uid, match: match) {
             await place(header, asked: asked)
             return
@@ -451,7 +483,7 @@ extension MailStore {
             do { _ = try await engine.syncMessages(accountId: account, mailbox: box, window: 200) }
             catch { DebugLog.write("openTapped: not fetched: \(error)") }
             // The person has opened something else meanwhile.
-            guard selectedMessage == nil else { return }
+            guard selectedMessage == nil, !stoppedWaiting else { return }
             if let header = tappedLetter(account: account, mailbox: box, uid: uid, match: match) {
                 await place(header, asked: asked)
                 break
@@ -464,7 +496,11 @@ extension MailStore {
     /// All Inboxes on the Mail tab, with this letter open over it; without movement while the app comes up.
     private func inPlace(selecting header: MessageHeader?) {
         var how = Transaction(animation: nil)
-        how.disablesAnimations = isArriving
+        // Under the page that waits for the letter nothing has to move either.
+        how.disablesAnimations = isArriving || expected != nil
+        #if os(iOS)
+        if how.disablesAnimations { Arrival.still() }
+        #endif
         withTransaction(how) {
             show(MailSelection(scope: .allInboxes, account: selectedAccountID, mailbox: selectedMailbox))
             requestedTab = "mail"
@@ -475,8 +511,18 @@ extension MailStore {
     /// Opens the letter and makes sure it is really there: on a cold start the list may still be
     /// building, and a page opened into it is lost.
     func place(_ header: MessageHeader, asked: Date) async {
-        func same(_ m: MessageHeader?) -> Bool { m?.accountId == header.accountId && m?.mailbox == header.mailbox && m?.uid == header.uid }
         inPlace(selecting: header)
+        await watch(header, asked: asked)
+    }
+
+    private func place(_ header: MessageHeader) {
+        expected = nil
+        inPlace(selecting: header)
+        Task { await watch(header, asked: .now) }
+    }
+
+    private func watch(_ header: MessageHeader, asked: Date) async {
+        func same(_ m: MessageHeader?) -> Bool { m?.accountId == header.accountId && m?.mailbox == header.mailbox && m?.uid == header.uid }
         for step in 1...24 {
             try? await Task.sleep(for: .milliseconds(100))
             // A list still being built lets go of a letter that is not in it. No page was up yet that the
@@ -491,6 +537,7 @@ extension MailStore {
                 return
             }
             if same(detailOnScreen) {
+                expected = nil
                 DebugLog.write("openTapped: on screen after \(Int(Date.now.timeIntervalSince(asked) * 1000)) ms")
                 return
             }
@@ -543,6 +590,13 @@ extension MailStore {
             sender.isEmpty || clipped(h.fromName, sender) || clipped(h.fromAddr, sender)
         }
         return recent.first { sameSubject($0) && sameSender($0) } ?? recent.first(where: sameSubject)
+    }
+
+    /// The letter with the target's Message-ID, among the newest of its mailbox here.
+    func letterHere(_ target: NotificationTarget) -> MessageHeader? {
+        guard let mailbox = target.mailbox, let mid = target.messageID else { return nil }
+        return ((try? engine.cachedMessages(accountId: target.account, mailbox: mailbox, limit: 500, offset: 0, sort: .dateNewest)) ?? [])
+            .first { Self.sameMessageID($0.messageId, mid) }
     }
 
     /// Message-IDs compared without the angle brackets and surrounding spaces.

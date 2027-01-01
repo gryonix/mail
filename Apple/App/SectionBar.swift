@@ -6,6 +6,7 @@ import UIKit
 /// It lies in the bar of the tab view, over that one's buttons, and takes its place, pictures and words
 /// from them; the bar below goes on holding the pages, the room at the bottom and the way it leaves. Where those
 /// buttons are not found, that bar is simply left as it is.
+@available(iOS 26.0, *)
 @MainActor
 final class SectionBar: UIView {
     private var names: [String] = [], titles: [String] = []
@@ -132,7 +133,7 @@ final class SectionBar: UIView {
             strip.frame = place.insetBy(dx: 0, dy: -TabStrip.rise)
             // Room for every button: its words and nine points to each side. In one screen's width they lie over each other.
             let width = widths.reduce(8, +)
-            strip.fill(Array(zip(titles, pictures)), width: max(width, place.width), margin: 2 * free, height: bar.bounds.height)
+            strip.fill(zip(titles, pictures).map { TabStrip.Button(title: $0, iconName: "", identifier: "", picture: $1) }, width: max(width, place.width), margin: 2 * free, height: bar.bounds.height)
             roundTrack.isHidden = round == nil
             if let round, let alone {
                 let picture = TabButtons.first(UIImageView.self, in: alone)
@@ -173,7 +174,7 @@ final class SectionBar: UIView {
         isWider = false
         showApples()
         guard let window, let bar = superview as? UITabBar,
-              let row = TabButtons.groups(in: window.subviews, but: self).first(where: { $0.parent.bounds.height > 1.5 * $0.parent.bounds.width }),
+              let row = TabButtons.groups(in: window.subviews, except: self).first(where: { $0.parent.bounds.height > 1.5 * $0.parent.bounds.width }),
               let platter = row.parent.superview, let box = platter.superview else { uncover(); return false }
         // Back in the bar's own view: Apple has put the whole bar away, over a page that has none.
         if platter.isDescendant(of: bar) { uncover(); return false }
@@ -191,7 +192,7 @@ final class SectionBar: UIView {
         // The menu of a long touch may come to the bar later than the strip.
         if hold == nil { hold = bar.gestureRecognizers?.lazy.compactMap { $0.delegate as? TabBarMenuPresenter }.first?.attach(to: strip, of: bar) }
         if apart, let own = bar.gestureRecognizers?.lazy.compactMap({ $0.delegate as? TabBarMenuPresenter }).first,
-           let lone = TabButtons.groups(in: window.subviews, but: self).first(where: { $0.buttons.count == 1 })?.parent.superview, lone !== roundBelow, lone !== platter {
+           let lone = TabButtons.groups(in: window.subviews, except: self).first(where: { $0.buttons.count == 1 })?.parent.superview, lone !== roundBelow, lone !== platter {
             roundBelow = lone
             own.attach(to: lone, of: bar)
         }
@@ -209,9 +210,9 @@ final class SectionBar: UIView {
             roundTrack.isHidden = true
             strip.stand(in: row.parent.convert(row.parent.bounds, to: glass), zip(names, titles).map { name, title in
                 let symbol = TabBarLayout.symbol[name] ?? "circle"
-                return (title, UIImage(systemName: symbol + ".fill", withConfiguration: how) ?? UIImage(systemName: symbol, withConfiguration: how))
+                return TabStrip.Button(title: title, iconName: "", identifier: "", picture: UIImage(systemName: symbol + ".fill", withConfiguration: how) ?? UIImage(systemName: symbol, withConfiguration: how))
                 // Half a button at the end says that there is more.
-            }, button: place.height / (CGFloat(max(row.buttons.count, 3)) + 0.5))
+            }, step: place.height / (CGFloat(max(row.buttons.count, 3)) + 0.5))
         }
         return true
     }
@@ -314,8 +315,9 @@ struct ScrollingBar: ViewModifier {
 
     private func show() {
         guard on, let bar = MenuInstaller.tabBar() else { return }
-        SectionBar.on(bar).show(names, chosen: chosen, select: select) { [weak bar] in
-            (bar?.delegate as? UITabBarController).map(Self.toTheTop)
+        let again = { [weak bar] in if let tabs = bar?.delegate as? UITabBarController { Self.toTheTop(tabs) } }
+        if #available(iOS 26.0, *) { SectionBar.on(bar).show(names, chosen: chosen, select: select, again: again) } else {
+            PlainSectionBar.on(bar).show(names, chosen: chosen, select: select, again: again)
         }
     }
 

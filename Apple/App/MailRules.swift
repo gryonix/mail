@@ -179,7 +179,7 @@ extension MailStore {
         applyingRules = true
         Task {
             defer { applyingRules = false }
-            for m in blocked + blockedThreads { await delete(m) }
+            await deleteAll(blocked + blockedThreads)
             for t in muted {
                 if MutedThreads.archives, archiveMailbox != nil { await archiveThread(t) }
                 else { await markThreadRead(t, seen: true) }

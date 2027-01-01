@@ -42,7 +42,7 @@ extension MailStore {
     func batchArchive() {
         let all = lettersForBatch(macSelection)
         clearMacSelection()
-        Task { await undoGroup(String(localized: "Архивирование")) { for m in all { await archive(m) } } }
+        Task { await undoGroup(String(localized: "Архивирование")) { await archiveAll(all) } }
     }
 
     func requestBatchDelete() {
@@ -52,7 +52,7 @@ extension MailStore {
     func batchDelete() {
         let all = lettersForBatch(macSelection)
         clearMacSelection()
-        Task { await undoGroup(String(localized: "Удаление")) { for m in all { await delete(m) } } }
+        Task { await undoGroup(String(localized: "Удаление")) { await deleteAll(all) } }
     }
 }
 

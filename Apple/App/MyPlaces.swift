@@ -18,9 +18,13 @@ struct MyPlace: Codable, Identifiable, Hashable {
         ReminderPlace(title: name, latitude: latitude, longitude: longitude, radius: radius, leaving: leaving)
     }
 
-    /// Shows the place in Apple Maps.
-    func openInMaps() {
-        let item = MKMapItem(location: CLLocation(latitude: latitude, longitude: longitude), address: nil)
+    /// Shows the place in the person's maps app.
+    @MainActor func openInMaps() {
+        guard MapsApp.current == .apple else {
+            Task { await MapsApp.open(address.isEmpty ? "\(latitude),\(longitude)" : address, near: coordinate) }
+            return
+        }
+        let item = MKMapItem.at(coordinate)
         item.name = name
         item.openInMaps()
     }
@@ -141,7 +145,7 @@ struct MyPlacesView: View {
             .navigationTitle("Мои места")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(role: .close) { dismiss() }.accessibilityLabel("Готово") }
+                ToolbarItem(placement: .confirmationAction) { CloseButton { dismiss() }.accessibilityLabel("Готово") }
             }
             .sheet(item: $editing, onDismiss: { tick += 1 }) { target in PlaceEditor(target: target) }
         }
@@ -239,9 +243,9 @@ struct PlaceEditor: View {
             .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.accessibilityLabel("Отмена") }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() }.accessibilityLabel("Отмена") }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { save(); dismiss() }.accessibilityLabel("Готово")
+                    ConfirmButton { save(); dismiss() }.accessibilityLabel("Готово")
                         .disabled(current == nil)
                 }
             }
@@ -295,7 +299,7 @@ struct PlaceEditor: View {
             radius = k.radius
             address = k.address
             if let p = k.stored { show(p.coordinate) }
-            else if !k.address.isEmpty, let item = await find(k.address) { show(item.location.coordinate) }
+            else if !k.address.isEmpty, let item = await find(k.address) { show(item.spot.coordinate) }
         case .own(let p):
             name = p.name; address = p.address; radius = p.radius
             show(p.coordinate)
@@ -321,7 +325,7 @@ struct PlaceEditor: View {
         if isOwn && name.isEmpty { name = c.title }
         text = ""
         searching = false
-        show(item.location.coordinate)
+        show(item.spot.coordinate)
     }
 
     private func useCurrent() async {
@@ -333,9 +337,7 @@ struct PlaceEditor: View {
 
     /// The address of a point, from Apple Maps.
     private func lookUp(_ c: CLLocationCoordinate2D) async {
-        guard let request = MKReverseGeocodingRequest(location: CLLocation(latitude: c.latitude, longitude: c.longitude)),
-              let item = try? await request.mapItems.first else { return }
-        address = item.address?.shortAddress ?? item.address?.fullAddress ?? item.name ?? ""
+        if let there = await MKMapItem.address(of: c) { address = there }
     }
 
     private func save() {

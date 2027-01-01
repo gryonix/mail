@@ -70,6 +70,48 @@ enum UITest {
         if !missing.isEmpty { print("UITEST could not silence", missing); exit(4) }
     }
 
+    #if os(iOS)
+    nonisolated(unsafe) private static var left = false
+    /// `GM_UITEST_TAP`: a touch on the notice of the letter with this subject. The app was not running, or, with
+    /// `GM_UITEST_TAP_BACK`, waits in the background: told at the moment the system tells it.
+    @MainActor static func tapNotice() {
+        guard server != nil, let subject = environment["GM_UITEST_TAP"] else { return }
+        func tap() {
+            let store = MailStore.shared
+            for a in store.accounts {
+                let rows = (try? store.engine.cachedMessages(accountId: a.id, mailbox: "INBOX", limit: 100, offset: 0, sort: .dateNewest)) ?? []
+                guard let m = rows.first(where: { $0.subject == subject }) else { continue }
+                return NotificationRouter.open(["account": m.accountId, "mailbox": m.mailbox, "uid": NSNumber(value: m.uid)])
+            }
+            // Pushed, and not on the phone yet: the notice knows its subject and sender only.
+            guard let a = store.accounts.first else { return }
+            NotificationRouter.open(["account": a.id, "mailbox": "INBOX", "uid": NSNumber(value: 4_000_000), "subj": subject, "from": "Tom Berger"])
+        }
+        guard environment["GM_UITEST_TAP_BACK"] != nil else { return tap() }
+        // A start tells of coming to the front as well.
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in left = true }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
+            if left { left = false; MainActor.assumeIsolated(tap) }
+        }
+    }
+
+    /// `GM_UITEST_HANDOFF`: what the app offered to other devices when it last went to the background is handed to it at
+    /// this start, as from a device where the mailbox and the letter have other numbers. `GM_UITEST_HANDOFF_MID`: another letter.
+    @MainActor static func handOver() {
+        guard server != nil, let asked = environment["GM_UITEST_HANDOFF"] else { return }
+        let key = "uitestHandoff"
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { if let now = HandoffDesk.shared.offered { UserDefaults.standard.set(now, forKey: key) } }
+        }
+        guard asked == "take", let kept = UserDefaults.standard.dictionary(forKey: key), let type = kept["type"] as? String, var info = kept["info"] as? [String: Any] else { return }
+        if info["account"] != nil { (info["account"], info["uid"]) = ("of-the-other-device", NSNumber(value: 4_000_000)) }
+        if let mid = environment["GM_UITEST_HANDOFF_MID"] { info["mid"] = mid }
+        let activity = NSUserActivity(activityType: type)
+        activity.userInfo = info
+        HandoffArrival.take(activity)
+    }
+    #endif
+
     /// 2026-12-25: an event put into the calendar from a letter and then changed by hand was offered to be changed back.
     @MainActor
     private static func changedByHand(_ store: MailStore) async -> String {
@@ -240,6 +282,7 @@ enum UITest {
             r.due = cal.date(byAdding: .day, value: days, to: cal.startOfDay(for: .now))
             // Today without an hour: it would be late, and red, in the evening.
             if days == 0 { r.dueAllDay = true } else { r.due?.addTimeInterval(hour * 3600) }
+            if title.contains("present") { r.place = ReminderPlace(title: "Old Square Market", latitude: 52.5219, longitude: 13.4132) }
             if let error = await RemindersStore.shared.save(r) { print("UITEST store reminder:", error) }
         }
         // The simulator keeps the notes: once is enough.
@@ -290,6 +333,9 @@ enum UITest {
         }
         for name in ["Sport", "Calendar", "Работа", "Festival", "Birthdays", "Arbeit"] { same("holidays in \(name)", AllDaySign.holdsHolidays(name), false) }
         #if os(iOS)
+        // Only a server of one's own may put words on the island.
+        UserDefaults.standard.set("https://push.example.test", forKey: PushRelay.urlKey)
+        defer { UserDefaults.standard.removeObject(forKey: PushRelay.urlKey) }
         for id in ["uitest-0", "uitest-1"] {
             Delivery.set(AccountDelivery(push: true, detail: .full), for: id)
             MailIsland.set(id, on: true)
@@ -309,7 +355,9 @@ enum UITest {
     @MainActor
     static func addMailboxes(_ store: MailStore) async {
         if let path = environment["GM_UITEST_BYHAND"] { return try! await changedByHand(store).write(toFile: path, atomically: true, encoding: .utf8) }
-        guard let server else { return }
+        DebugLog.write("uitest: \(environment["GM_UITEST_USERS"] ?? "-") on \(server ?? "-"), there already \(store.allAccounts.map(\.id))")
+        // Without users: a start with the mailboxes of the one before, that looks at what is remembered.
+        guard let server, environment["GM_UITEST_USERS"] != "" else { return }
         for (i, user) in (environment["GM_UITEST_USERS"] ?? "").split(separator: ",").enumerated() {
             await store.accountTest(jmap: server, user: String(user), password: "made-up", id: "uitest-\(i)")
         }
@@ -379,6 +427,7 @@ enum UITest {
             try? "\(allowed ? said : "not allowed")\n== \n\(today)\n\(alarm)".write(toFile: path, atomically: true, encoding: .utf8)
         }
         if environment["GM_UITEST_STORE"] != nil { await addStoreWeek() }
+        if let path = environment["GM_UITEST_COPY"] { await CopyCheck.begin(path) }
         if let server = environment["GM_UITEST_FEEDS"] { await addAllDays(server: server) }
         // As the system would: a Focus that leaves some mailboxes, and a button of Control Center.
         if let boxes = environment["GM_UITEST_FOCUS"] { FocusView.apply(mailboxes: boxes.split(separator: ",").map(String.init), calendars: nil) }
@@ -666,3 +715,56 @@ enum IslandChecks {
     }
 }
 #endif
+
+/// Made-up things of every kind in the app's own space, for `testEverythingIsCopiedBetweenAccounts`; when the test says so
+/// they change, and it is looked at what became of the copies.
+@MainActor
+enum CopyCheck {
+    static func begin(_ sign: String) async {
+        let calendars = CalendarStore.shared, reminders = RemindersStore.shared, notes = NotesStore.shared
+        OwnPart.calendars.show(true)
+        OwnPart.apply()
+        _ = await calendars.create(calendar: "Boat", rgb: [0.2, 0.5, 0.9], in: "dav|local")
+        for _ in 0..<50 where boat == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let boat else { return print("UITEST copy: no calendar") }
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        var draft = EventDraft(start: noon, end: noon.addingTimeInterval(3600), calendarID: boat)
+        draft.title = "Regatta"
+        if let error = await calendars.saveRemote(draft, futures: false) { print("UITEST copy event:", error) }
+        var r = Reminder(accountID: "local", listID: "reminders")
+        r.title = "Buy varnish"
+        if let error = await reminders.save(r) { print("UITEST copy reminder:", error) }
+        await notes.load()
+        notes.setOwn(true)
+        // Left behind by a run that was broken off.
+        notes.deleteForGood(notes.alive.filter { $0.isCopy || ["Knots", "Better knots"].contains($0.title) }.map(\.id))
+        let before = notes.count(nil)
+        var first = Note()
+        first.lines = [NoteLine(.title, "Knots")]
+        notes.add(first)
+        let id = first.id
+        Task {
+            while !FileManager.default.fileExists(atPath: sign) { try? await Task.sleep(for: .milliseconds(300)) }
+            let shown = calendars.days.values.joined().filter { $0.title == "Regatta" }
+            if let e = shown.first {
+                var d = EventDraft(remote: e)
+                d.title = "Regatta moved"
+                _ = await calendars.saveRemote(d, futures: false)
+            }
+            if var r = reminders.allItems.first(where: { $0.title == "Buy varnish" && $0.accountID == "local" }) { r.title = "Buy blue varnish"; _ = await reminders.save(r) }
+            notes.change([id]) { $0.lines = [NoteLine(.title, "Better knots")] }
+            try? await Task.sleep(for: .seconds(12))
+            let copies = notes.notes.values.filter { $0.isCopy && !$0.gone && $0.deleted == nil }
+            var wrong: [String] = []
+            if shown.count != 1 { wrong.append("the event is shown \(shown.count) times") }
+            if copies.count(where: { $0.title == "Better knots" }) != 1 || copies.contains(where: { $0.title == "Knots" }) { wrong.append("the copy of the note did not follow: \(copies.count) copies, all \(notes.notes.values.count { $0.isCopy }), \(copies.map(\.title).filter { $0.contains("nots") }), \(AccountCopy.notes.problem), \(NotesMail.shared.problem)") }
+            if notes.count(nil) != before + 1 { wrong.append("all notes: \(notes.count(nil)), before \(before)") }
+            if reminders.items.count(where: { $0.title.contains("varnish") }) != 1 { wrong.append("the reminder is not shown once") }
+            // The notes of the simulator are not a test's own.
+            notes.deleteForGood([id] + copies.map(\.id))
+            try? (wrong.isEmpty ? "ok" : wrong.joined(separator: "\n")).write(toFile: sign, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private static var boat: String? { CalendarStore.shared.sources.flatMap(\.calendars).first { $0.title == "Boat" }?.id }
+}

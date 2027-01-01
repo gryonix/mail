@@ -30,7 +30,7 @@
 "Переводить на" = "Übersetzen in";
 "Как в системе" = "Wie im System";
 "Переводить автоматически" = "Automatisch übersetzen";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Die Übersetzung erfolgt durch das Apple-Modell auf dem Gerät: E-Mails werden nirgendwohin gesendet. Automatisch wird eine E-Mail nur in eine andere Sprache als die hier gewählte übersetzt.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatisch wird eine E-Mail nur in eine andere Sprache als die hier gewählte übersetzt.";
 "1 строка" = "1 Zeile";
 "10 секунд" = "10 Sekunden";
 "2 строки" = "2 Zeilen";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Ans Gratulieren erinnern";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Um 17 Uhr am Geburtstag, wenn du noch nicht gratuliert hast. Aus der Mitteilung kannst du anrufen oder schreiben.";
 "Дни рождения" = "Geburtstage";
+"Приложение карт" = "Karten-App";
+"Место в списке и письме" = "Stelle in Listen und E-Mails";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Eine Liste und eine lange E-Mail öffnen sich dort, wo du aufgehört hast, auch nach dem Schließen der App. Eine Liste, die du vor über einer Stunde verlassen hast, öffnet sich oben. Ist dies aus, öffnet sich alles immer oben.";
+"Возвращаться к месту, где остановились" = "Zur letzten Stelle zurückkehren";
+"Категории в стиле Liquid Glass" = "Kategorien in Liquid Glass";
+"Использованные коды и ссылки" = "Verwendete Codes und Links";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Ist der Code einer E-Mail kopiert oder ihr Anmeldelink geöffnet, kommt die E-Mail in den Papierkorb, sobald du sie verlässt. Markierte E-Mails bleiben.";
+"Размытый фон шапки" = "Unscharfe Kopfzeile";
+"Показывать категории" = "Kategorien anzeigen";

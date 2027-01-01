@@ -33,6 +33,8 @@ struct PeopleScreen: View {
     @State private var place: PeoplePlace? = .all
     @State private var chosen: Set<String> = []
     @State private var form: PersonForm?
+    /// The card that was left open has been looked for.
+    @State private var returned = false
     @AppStorage(PeopleSettings.sortKey) private var sortRaw = ""
     @AppStorage(PeopleSettings.nameKey) private var nameRaw = ""
 
@@ -67,10 +69,14 @@ struct PeopleScreen: View {
             form = PersonForm(in: place ?? .all)
         }
         .onChange(of: store.pendingOpen) { openPending() }
-        .onChange(of: store.loaded) { openPending() }
+        .onChange(of: store.loaded) { comeBack(); openPending() }
+        .modifier(WaitsForPlace(on: !returned && KeptPlace.read("contacts", Kept.self) != nil))
+        .onAppear { comeBack() }
+        .onChange(of: here) { _, now in if returned { KeptPlace.write("contacts", now) } }
+        .onChange(of: KeptPlace.shared.left["contacts"]) { path = [.place(.all)]; place = .all; chosen = [] }
         // Someone just saved from a letter is known only after the book has been read again.
         .onChange(of: store.people.count) { openPending() }
-        .sheet(item: $form) { f in PersonEditor(form: f) { open($0) } }
+        .sheet(item: $form) { f in PersonEditor(form: f) { open($0) }.grown("person.new") }
         .sheet(item: $store.asking) { PeopleAskPage(ask: $0) }
         .alert("Изменить контакты не удалось", isPresented: Binding(get: { store.problem != nil && !store.writing }, set: { if !$0 { store.dropProblem() } })) {
             Button("ОК") {}
@@ -111,6 +117,7 @@ struct PeopleScreen: View {
                                 #if os(iOS)
                                 .modifier(TabBarAway())
                                 #endif
+                                .grown("person|" + id)
                         }
                     }
             }
@@ -138,6 +145,35 @@ struct PeopleScreen: View {
         guard sizeClass == .regular else { return }
         #endif
         if split { path = [.place(place ?? .all)] + (chosen.count == 1 ? chosen.map(Step.person) : []) }
+    }
+
+    /// No place: the lists themselves.
+    private struct Kept: Codable, Equatable { var place: PeoplePlace?, person: String? }
+
+    private var here: Kept {
+        if split { return Kept(place: place ?? .all, person: chosen.count == 1 ? chosen.first : nil) }
+        var out = Kept()
+        for step in path { switch step { case .place(let p): out.place = p; case .person(let id): out.person = id } }
+        return out
+    }
+
+    /// The list and the card that were open when the section was last left.
+    private func comeBack() {
+        guard store.loaded, !returned else { return }
+        returned = true
+        guard store.pendingOpen == nil, !store.wantsNew, path == [.place(.all)], chosen.isEmpty, var to = KeptPlace.read("contacts", Kept.self) else { return }
+        switch to.place {
+        case .account(let id): if !store.accounts.contains(where: { $0.id == id }) { to.place = .all }
+        case .group(let id): if !store.accounts.contains(where: { $0.groups.contains { $0.id == id } }) { to.place = .all }
+        case .all, nil: break
+        }
+        if let id = to.person, store.person(id) == nil { to.person = nil }
+        withTransaction(\.disablesAnimations, true) {
+            if split {
+                place = to.place ?? .all
+                if let id = to.person { Task { chosen = [id] } }
+            } else { path = (to.place.map { [.place($0)] } ?? []) + (to.person.map { [.person($0)] } ?? []) }
+        }
     }
 
     private func openPending() {
@@ -376,6 +412,7 @@ struct PersonDrag: Codable, Transferable {
 // MARK: - The people
 
 struct PeopleRows: View {
+    @Environment(\.growRoom) private var growRoom
     let place: PeoplePlace
     @Binding var chosen: Set<String>
     /// The card opens beside the list.
@@ -419,14 +456,17 @@ struct PeopleRows: View {
                 if sectionShown {
                     #if os(macOS)
                     ToolbarItemGroup(placement: .primaryAction) { PeopleMenu(place: place) }
-                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                    BarSpace(.fixed, placement: .primaryAction)
                     #else
                     ToolbarItem(placement: .primaryAction) { PeopleMenu(place: place) }
                     #endif
                     ToolbarItem(placement: .primaryAction) {
-                        Button { Haptics.play(.tap); if place.group == nil { new() } else { choosing = true } } label: { Label("Добавить контакт", systemImage: "plus") }
+                        Button { Haptics.play(.tap); if place.group == nil { Grow.touch("person.new"); new() } else { choosing = true } } label: { Label("Добавить контакт", systemImage: "plus") }
                             .accessibilityIdentifier("contact.new")
                     }
+                    #if os(iOS)
+                    .growsButton("person.new", growRoom)
+                    #endif
                 }
             }
             #if os(iOS)
@@ -461,13 +501,13 @@ struct PeopleRows: View {
                             .modifier(PersonSpacing(first: p.id == l.people.first?.id, last: p.id == l.people.last?.id))
                     }
                 } header: { PersonLetter(l.id) }
-                    .sectionIndexLabel(l.id)
+                    .sideLetter(l.id)
             }
         }
         .listStyle(.plain)
         .refreshable { await ContactsMail.shared.syncAll() }
         #if os(iOS)
-        .listSectionIndexVisibility(query.isEmpty && !all.isEmpty ? .visible : .hidden)
+        .sideLetters(query.isEmpty && !all.isEmpty)
         .listSectionSpacing(0)
         .scrollDismissesKeyboard(.immediately)
         #endif
@@ -496,11 +536,12 @@ struct PeopleRows: View {
     @ViewBuilder private func row(_ p: PersonItem) -> some View {
         let label = PersonRow(person: p).draggable(PersonDrag(id: p.id, name: p.title))
         if beside { label.tag(p.id) } else {
-            Button { open(p.id) } label: { label }.buttonStyle(.plain)
+            Button { open(p.id) } label: { label.grows("person|" + p.id) }.buttonStyle(.plain)
                 .contextMenu { menu([p.id]) }
                 .swipeActions(edge: .trailing) {
                     if ContactsMail.shared.canChange(p.id) {
-                        Button(role: .destructive) { deleting = [p.id] } label: { Label("Удалить", systemImage: "trash") }.tint(.red)
+                        // The picture alone: with a word under it the system makes the button lower than the row.
+                        Button(role: .destructive) { deleting = [p.id] } label: { Image(systemName: "trash") }.tint(.red).accessibilityLabel("Удалить")
                     }
                 }
                 .swipeActions(edge: .leading) {
@@ -652,8 +693,8 @@ private struct PeopleChoice: View {
             .navigationTitle("Добавить в «\(store.group(group)?.name ?? "")»")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { store.add(picked, to: group); dismiss() }.disabled(picked.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { store.add(picked, to: group); dismiss() }.disabled(picked.isEmpty) }
             }
         }
         #if os(macOS)
@@ -692,7 +733,7 @@ struct PersonPick: View {
             .task { await store.load() }
             .navigationTitle("Контакты")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } } }
         }
         #if os(macOS)
         .frame(width: 420, height: 560)
@@ -723,7 +764,7 @@ struct PeopleListChoice: View {
             }
             .navigationTitle("Добавить в список")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } } }
         }
         #if os(iOS)
         .presentationDetents([.medium, .large])

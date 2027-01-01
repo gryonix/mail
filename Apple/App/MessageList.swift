@@ -10,6 +10,7 @@ struct MessageList: View {
     @AppStorage("collapseReadInThreads") private var collapseRead = true
     @Environment(MailStore.self) var store
     @Environment(\.listOwnsDetail) private var ownsDetail
+    @Environment(\.growWindow) private var growWindow
     /// A fixed title (the phone's tabs say "Почта" / "Поиск"); nil shows the
     /// open folder's name, which is what the desktop column wants.
     var titleOverride: String? = nil
@@ -39,6 +40,8 @@ struct MessageList: View {
     #endif
     /// "Вид" in the menu of the list, as in Apple Mail.
     @AppStorage("showCategories") private var showCategories = true
+    @AppStorage(CategoryChips.panelKey) private var categoriesOnPanel = false
+    @AppStorage(CategoryChips.groundKey) private var headerBlurred = true
     @AppStorage("showContactPhotos") private var photosOn = true
     @State private var aboutCategories = false
     @AppStorage("swipeLeading1") private var swipeLeading1 = SwipeAction.defaultLeading[0]
@@ -54,7 +57,7 @@ struct MessageList: View {
         // A folder from "Ящики" and the "Почта" tab: both show the buttons.
         (folderStyle || isMailTab) && showCategories && !store.tellsMailboxesApart
         #else
-        true
+        showCategories
         #endif
     }
 
@@ -104,6 +107,7 @@ struct MessageList: View {
         }
         .environment(\.rowFacts, RowFacts(store))
         .listStyle(.inset)
+        .modifier(KeepsListPlace(identity: store.listIdentity, rows: rows, now: { self.rows }, more: store.loadMore))
         #if os(iOS)
         // The search field starts folded away, once per list, as soon as its
         // rows are there; never again, so scrolling is not pulled back.
@@ -149,8 +153,12 @@ struct MessageList: View {
         #if os(iOS)
         .safeAreaInset(edge: .top, spacing: 0) {
             if store.tellsMailboxesApart && !selecting { MailboxFilter() }
-            else if showsKinds && !selecting { CategoryChips() }
         }
+        // A bar and not an inset: the title, the buttons beside it and the categories lie on one ground.
+        .topBar(spacing: 0) {
+            if showsKinds && !selecting && !store.tellsMailboxesApart { CategoryChips() }
+        }
+        .modifier(HeaderGround(own: showsKinds, blurred: headerBlurred))
         // Choosing letters on the Mail tab swaps the tab bar for the actions, as in a folder.
         // The Mail tab keeps its tab bar, so its filter and new-letter buttons sit just above it
         // (a toolbar's bottom bar does not show there); while choosing, the actions take over.
@@ -174,17 +182,18 @@ struct MessageList: View {
             Button("Удалить", role: .destructive) {
                 let all = pickedMessages
                 endSelecting()
-                Task { await store.undoGroup(String(localized: "Удаление")) { for m in all { await store.delete(m) } } }
+                Task { await store.undoGroup(String(localized: "Удаление")) { await store.deleteAll(all) } }
             }
         }
         #endif
         #if os(macOS)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .topBar(spacing: 0) {
             VStack(spacing: 0) {
                 macHeader(rows.count)
-                CategoryChips()
+                if showsKinds { CategoryChips() }
             }
         }
+        .modifier(HeaderGround(own: showsKinds, blurred: headerBlurred))
         #endif
         .overlay {
             if rows.isEmpty { NothingListed() }
@@ -197,7 +206,7 @@ struct MessageList: View {
             get: { ownsDetail && !tabsOnTop ? store.selectedMessage : nil },
             set: { store.selectedMessage = $0 })
         ) { message in
-            MessageDetail(message: message)
+            MessageDetail(message: message).grown(Grow.letter(message))
         }
         #endif
     }
@@ -269,12 +278,16 @@ struct MessageList: View {
             }
         }
         // Two buttons, as in Apple Mail: "Выбрать" and the round menu apart.
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        BarSpace(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 // Only what Apple Mail's own menu has: the two view options and the note on categories.
                 Section("Параметры вида") {
                     Toggle(isOn: $showCategories) { Label("Показывать категории", systemImage: "rectangle.split.3x1") }
+                    if showCategories {
+                        Toggle(isOn: $categoriesOnPanel) { Label("Категории в стиле Liquid Glass", systemImage: "capsule") }
+                        Toggle(isOn: $headerBlurred) { Label("Размытый фон шапки", systemImage: "square.tophalf.filled") }
+                    }
                     Toggle(isOn: $photosOn) { Label("Показывать фото контактов", systemImage: "person.crop.circle") }
                 }
                 Section {
@@ -288,8 +301,10 @@ struct MessageList: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button { batchRead() } label: { Label("Прочитано", systemImage: "envelope.open") }
                     .disabled(picked.isEmpty)
+                if !Newer.system { Spacer() }
                 Button { batchFlag() } label: { Label("Флажок", systemImage: "flag") }
                     .disabled(picked.isEmpty)
+                if !Newer.system { Spacer() }
                 Menu {
                     ForEach(store.moveTargets(for: pickedMessages)) { target in
                         Button(target.title) { batchMove(to: target) }
@@ -304,6 +319,7 @@ struct MessageList: View {
                     }
                 } label: { Label("Переместить", systemImage: "folder") }
                     .disabled(picked.isEmpty)
+                if !Newer.system { Spacer() }
                 Button(role: .destructive) { confirmingBatchDelete = true } label: { Label("Удалить", systemImage: "trash") }
                     .disabled(picked.isEmpty)
             }
@@ -331,15 +347,16 @@ struct MessageList: View {
             // new-message button are three separate pieces, as in Apple Mail.
             // On the iPad the field stands over the list, and the two buttons at the ends.
             if tabsOnTop {
-                ToolbarSpacer(.flexible, placement: .bottomBar)
+                BarSpace(.flexible, placement: .bottomBar)
             } else {
-                ToolbarSpacer(.fixed, placement: .bottomBar)
-                DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                ToolbarSpacer(.fixed, placement: .bottomBar)
+                BarSpace(.fixed, placement: .bottomBar)
+                BottomSearch()
+                BarSpace(.fixed, placement: .bottomBar)
             }
             ToolbarItem(placement: .bottomBar) {
-                Button { store.compose() } label: { Label("Новое письмо", systemImage: "square.and.pencil") }
+                Button { Grow.touch("compose.\(isMailTab)"); store.compose() } label: { Label("Новое письмо", systemImage: "square.and.pencil") }
             }
+            .growsButton("compose.\(isMailTab)", growWindow)
         }
     }
 
@@ -411,12 +428,13 @@ struct MessageList: View {
 
     /// A row, with a round tick in front of it while messages are being chosen.
     @ViewBuilder
-    private func rowWithMark<Row: View>(key: String, @ViewBuilder _ row: () -> Row) -> some View {
+    private func rowWithMark<Row: View>(key: String, opens letter: MessageHeader?, @ViewBuilder _ row: () -> Row) -> some View {
         #if os(iOS)
         HStack(spacing: 0) {
             pickMark(key)
             row()
         }
+        .grows(letter.map(Grow.letter) ?? "open|" + key)
         .environment(\.choosingRows, selecting)
         .animation(Motion.snappy, value: selecting)
         #else
@@ -436,7 +454,7 @@ struct MessageList: View {
         #if os(iOS)
         // The system's own space above and below a row, on top of the row's, left a
         // wide white band on both sides of every separator.
-        .listRowInsets(.vertical, row.isChild ? 0 : MailRowMetrics.vertical)
+        .rowInsets(vertical: row.isChild ? 0 : MailRowMetrics.vertical)
         #endif
     }
 
@@ -452,7 +470,7 @@ struct MessageList: View {
     }
 
     private func letterRow<Row: View>(_ message: MessageHeader, @ViewBuilder _ row: () -> Row) -> some View {
-        rowWithMark(key: "\(message.accountId)|\(message.mailbox)|\(message.uid)", row)
+        rowWithMark(key: "\(message.accountId)|\(message.mailbox)|\(message.uid)", opens: message, row)
             .tag(message)
             .swipeActions(edge: .leading) {
                 swipeButton(SwipeAction(swipeLeading1), for: message)
@@ -484,7 +502,7 @@ struct MessageList: View {
     /// the row itself opens its newest message, which is what people mean.
     @ViewBuilder
     private func threadRow(_ thread: MessageThread) -> some View {
-        rowWithMark(key: thread.rowKey) {
+        rowWithMark(key: thread.rowKey, opens: store.isExpanded(thread) ? nil : thread.messages.first) {
             ThreadRow(thread: thread, isExpanded: store.isExpanded(thread)) {
                 store.toggleExpanded(thread)
             }
@@ -1076,9 +1094,9 @@ struct ListTitle: ViewModifier {
                 // No panel behind the top bar: the buttons and filters sit on the
                 // same background as the letters, which fade out under them.
                 .toolbarBackground(.hidden, for: .navigationBar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .softTopEdge()
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    BareLeading {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(title)
                                 .font(.headline)
@@ -1090,7 +1108,6 @@ struct ListTitle: ViewModifier {
                         }
                         .fixedSize()
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
         } else {
             content.toolbarTitle(title)
@@ -1180,7 +1197,7 @@ struct FilterMenu: View {
         .accessibilityLabel("Фильтр")
         .animation(Motion.smooth, value: store.rowFilter)
         if glass {
-            label.glassEffect(.regular.interactive(), in: .capsule)
+            label.frosted(.regular.interactive(), in: .capsule)
         } else {
             label
         }
@@ -1202,6 +1219,7 @@ struct ComposeCorner: View {
             Spacer()
             Button {
                 Haptics.play(.selection)
+                Grow.touch("compose.corner.\(withFilter)")
                 store.compose()
             } label: {
                 // Scaled into a fixed square and centred in the circle: the
@@ -1217,8 +1235,9 @@ struct ComposeCorner: View {
                 }
                 .frame(width: 50, height: 50)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
+            .frosted(.regular.interactive(), in: .circle)
             .accessibilityLabel("Новое письмо")
+            .grows("compose.corner.\(withFilter)", corner: 25, inWindow: true)
         }
         .font(.title3)
         .foregroundStyle(.primary)
@@ -1295,3 +1314,15 @@ extension MacListHeader where Buttons == EmptyView {
     init(name: String, account: String = "", subtitle: String) { self.init(name: name, account: account, subtitle: subtitle) { EmptyView() } }
 }
 #endif
+
+/// The header over a list with categories is one piece: blurred as a whole, or the letters are seen through all of it.
+private struct HeaderGround: ViewModifier {
+    /// Without the categories it is Apple's own.
+    let own: Bool
+    let blurred: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .topEdge(hard: own, hidden: own && !blurred)
+    }
+}

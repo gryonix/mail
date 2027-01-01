@@ -221,6 +221,8 @@ struct DaySummaryIntent: AppIntent {
                 if let next = today.first(where: { $0.end > .now }) { parts.append(String(localized: "Дальше: \(CalendarSiri.spoken(next))."))}
             }
         }
+        let due = ReminderSort.dueDate.sorted(await ReminderSiri.store().items.filter(SmartList.today.contains))
+        if !due.isEmpty { parts.append(ReminderSiri.spoken(due)) }
         parts.append(unread == 0 ? String(localized: "Непрочитанных писем нет.") : String(localized: "Непрочитанных писем: \(unread)."))
         let said = parts.joined(separator: " ")
         return .result(value: said, dialog: "\(said)")
@@ -361,7 +363,8 @@ struct DeleteEventIntent: AppIntent {
 struct OpenCalendarDayIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть день в календаре"
     static let description = IntentDescription("Открывает календарь на выбранном дне.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @Parameter(title: "День") var day: Date
 
@@ -379,7 +382,8 @@ struct OpenCalendarDayIntent: AppIntent {
 struct OpenEventIntent: AppIntent, OpenIntent {
     static let title: LocalizedStringResource = "Открыть событие"
     static let description = IntentDescription("Открывает календарь на дне события.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @Parameter(title: "Событие") var target: CalendarEventEntity
 

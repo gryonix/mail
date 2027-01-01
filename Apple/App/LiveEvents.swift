@@ -457,12 +457,31 @@ enum LiveEvents {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
             return
         }
-        guard !wasOpened(a.eventID) else { return }
-        markOpened(a.eventID)
+        guard !wasOpened(a.eventID) else {
+            // The same ring once more, as another island: it has been heard.
+            if ShortIsland.matches(a.eventID), let first = openedBy[a.eventID], first != activity.id {
+                DebugLog.write("ring: came a second time, taken off")
+                endedHere.insert(activity.id)
+                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            }
+            return
+        }
+        markOpened(a.eventID, by: activity.id)
         openWide(activity)
     }
 
-    private static func markOpened(_ id: String) {
+    /// The island each ring was shown on; empty when it was the app itself, or an event's island.
+    private static var openedBy: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "islandRingsOpenedBy") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "islandRingsOpenedBy") }
+    }
+
+    private static func markOpened(_ id: String, by activity: String = "") {
+        if ShortIsland.matches(id) {
+            // The name ends with the time of the ring.
+            let old = Date.now.timeIntervalSince1970 - 86_400
+            openedBy = openedBy.filter { $0.key.split(separator: "|").last.flatMap { Double($0) }.map { $0 > old } ?? false }.merging([id: activity]) { $1 }
+        }
         UserDefaults.standard.set(Array(((UserDefaults.standard.stringArray(forKey: openedKey) ?? []) + [id]).suffix(60)), forKey: openedKey)
     }
 
@@ -563,7 +582,7 @@ enum LiveEvents {
             markDismissed(ring.id)
             Task { await a.clearRing() }
         }
-        for a in Activity<CalendarEventAttributes>.activities where ShortIsland.matches(a.attributes.eventID) && a.activityState != .pending {
+        for a in Activity<CalendarEventAttributes>.activities where ShortIsland.matches(a.attributes.eventID) && !a.activityState.isPending {
             markDismissed(a.attributes.eventID)
             over = true
             Task { await a.end(nil, dismissalPolicy: .immediate) }
@@ -602,6 +621,8 @@ enum LiveEvents {
     /// When the waiting sync begins; nil when none waits.
     private static var due: ContinuousClock.Instant?
     private static var syncing = false
+    /// How often in a row the relay could not be told.
+    private static var untold = 0
     private static var again = false
     /// Keeps the app awake from the moment a sync is wanted until the relay has been told.
     private static var hold: UIBackgroundTaskIdentifier = .invalid
@@ -874,7 +895,7 @@ enum LiveEvents {
     static func endAlerts(of eventKey: String) async {
         guard let bar = eventKey.lastIndex(of: "|") else { return }
         let digest = ShortIsland.digest(String(eventKey[..<bar]))
-        for a in Activity<CalendarEventAttributes>.activities where a.activityState != .pending && AlertIsland.parse(a.attributes.eventID)?.digest == digest {
+        for a in Activity<CalendarEventAttributes>.activities where !a.activityState.isPending && AlertIsland.parse(a.attributes.eventID)?.digest == digest {
             LateNotice.drop(a.attributes.eventID)
             await a.end(nil, dismissalPolicy: .immediate)
         }
@@ -925,16 +946,16 @@ enum LiveEvents {
         let back = !updated || UIApplication.shared.applicationState == .active ? lost(list, up: up, now: now)
             : list.filter { begins($0) <= now && $0.until > now && !dismissed.contains($0.id) }
                 .max { begins($0) < begins($1) }.flatMap { up.contains($0.id) ? nil : $0.id }
-        // A ring that was up here and is gone (shown by the open app, sent away) would come a second time: a row
-        // whose start is its own end is never due to start.
+        // A ring that was up here and is gone (shown by the open app, sent away) would come a second time: the relay
+        // is not told of it any more.
         let shown = Set(islands.map(\.attributes.eventID))
         let mine = Set(list.map(\.id).filter { ShortIsland.matches($0) && $0 != back && !shown.contains($0) && (wasOpened($0) || dismissed.contains($0)) })
         wakeAtNextBoundary(list, now: now)
 
         // The relay: told only when something changed, and only if it ever has been asked.
         let style = IslandStyle.current().json
-        let events: [[String: Any]] = list.map { p -> [String: Any] in
-            let start = mine.contains(p.id) ? p.until : p.event.start
+        let events: [[String: Any]] = list.filter { !mine.contains($0.id) }.map { p -> [String: Any] in
+            let start = p.event.start
             return ["id": p.id, "title": String((p.allNames ?? p.event.title).prefix(160)), "place": String(p.event.location.prefix(200)),
              "notes": shortNotes(p.event.notes), "style": style, "calendar": p.calendar,
              "rgb": pack(p.event.rgb), "start": Int(start.timeIntervalSince1970),
@@ -967,6 +988,7 @@ enum LiveEvents {
         doc["quiet_newsletters"] = quiet
         doc["mail_seconds"] = Int(MailIsland.seconds)
         if let back {
+            openedBy[back] = nil
             // The relay began it once and would not again: forgotten first, it is a new one to it.
             doc["events"] = events.filter { $0["id"] as? String != back }
             let forgotten = await post("sync", doc)
@@ -975,12 +997,19 @@ enum LiveEvents {
         }
         let told = await post("sync", doc)
         DebugLog.write("island sync: \(events.count) told, ok=\(told), next in \(list.first.map { Int($0.event.start.timeIntervalSinceNow) } ?? -1) s")
+        if !told, untold < 5 {
+            // What was ticked off meanwhile would ring all the same.
+            untold += 1
+            scheduleSync(after: .seconds(5 * untold))
+        }
         if told {
+            untold = 0
             updated = false
             UserDefaults.standard.set(digest, forKey: sentKey)
             // Now it is known which reminders the relay will show: their own notifications step back.
             UserDefaults.standard.set(startToken.isEmpty ? [] : list.map(\.id).filter { !mine.contains($0) }, forKey: toldKey)
-            ReminderNotifier.reschedule(RemindersStore.shared.items, sync: false)
+            // Woken by a push the reminders may not be read yet: an empty list would take every alert away.
+            if RemindersStore.shared.loaded { ReminderNotifier.reschedule(RemindersStore.shared.items, sync: false) }
             if model.loadedYears != nil { model.refreshAlerts() }
         }
     }
@@ -1027,7 +1056,7 @@ enum LiveEvents {
         IslandTrace.sweep(p.id)
         RingBanner.shared.show(attributes(p))
         DebugLog.write("ring: shown in the app \(lateness(at)) s after its time")
-        for a in islands where a.attributes.eventID == p.id && a.activityState != .pending {
+        for a in islands where a.attributes.eventID == p.id && !a.activityState.isPending {
             endedHere.insert(a.id)
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }
@@ -1043,7 +1072,7 @@ enum LiveEvents {
             // Nothing is handed to iOS ahead of its minute (versions up to build 100 did): after an update of
             // the app iOS kept showing such an island, empty and with a circle beside it, and the app could not
             // take it off any more.
-            if a.activityState == .pending {
+            if a.activityState.isPending {
                 endedHere.insert(a.id)
                 Task { await a.end(nil, dismissalPolicy: .immediate) }
                 continue
@@ -1097,7 +1126,7 @@ enum LiveEvents {
                 Task { await host.update(host.dated(state)) }
                 return
             }
-            for o in have where o.activityState != .pending && !o.attributes.eventID.hasPrefix("sample|") {
+            for o in have where !o.activityState.isPending && !o.attributes.eventID.hasPrefix("sample|") {
                 endedHere.insert(o.id)
                 Task { await o.end(nil, dismissalPolicy: .immediate) }
             }

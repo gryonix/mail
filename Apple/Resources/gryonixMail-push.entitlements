@@ -57,5 +57,8 @@
 	<array><string>iCloud.com.skaymer.gryonixmail</string></array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)com.skaymer.gryonixmail</string>
+	<!-- What is shared from other apps lies in this folder until the app takes it (Shared/ShareBox.swift). -->
+	<key>com.apple.security.application-groups</key>
+	<array><string>$(TeamIdentifierPrefix)com.skaymer.gryonixmail</string></array>
 </dict>
 </plist>

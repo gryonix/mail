@@ -250,7 +250,9 @@ pub fn suggest_settings(email: String) -> Suggestion {
 /// the mail server on the parent domain, not on the subdomain the addresses use.
 fn candidate_domains(domain: &str) -> Vec<String> {
     let labels: Vec<&str> = domain.split('.').filter(|l| !l.is_empty()).collect();
-    (0..labels.len().saturating_sub(1)).map(|i| labels[i..].join(".")).collect()
+    (0..labels.len().saturating_sub(1)).map(|i| labels[i..].join("."))
+        .filter(|d| d == domain || crate::netpolicy::registered(d).is_some())
+        .collect()
 }
 
 /// The host names worth trying, in order, for one kind of server.

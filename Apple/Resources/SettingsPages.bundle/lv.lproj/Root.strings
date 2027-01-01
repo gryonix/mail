@@ -30,7 +30,7 @@
 "Переводить на" = "Tulkot uz";
 "Как в системе" = "Kā sistēmā";
 "Переводить автоматически" = "Tulkot automātiski";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Tulkošanu veic Apple modelis ierīcē: vēstules nekur netiek sūtītas. Automātiski vēstule tiek tulkota tikai citā valodā, nevis šeit izvēlētajā.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automātiski vēstule tiek tulkota tikai citā valodā, nevis šeit izvēlētajā.";
 "1 строка" = "1 rinda";
 "10 секунд" = "10 sekundes";
 "2 строки" = "2 rindas";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Atgādināt apsveikt";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Dzimšanas dienā plkst. 17.00, ja vēl neesat apsveicis. No paziņojuma var zvanīt vai rakstīt.";
 "Дни рождения" = "Dzimšanas dienas";
+"Приложение карт" = "Karšu lietotne";
+"Место в списке и письме" = "Vieta sarakstā un vēstulē";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Saraksts un gara vēstule atveras tur, kur apstājāties, arī pēc lietotnes aizvēršanas. Pirms vairāk nekā stundas pamests saraksts atveras no augšas. Ja izslēgts, viss vienmēr atveras no augšas.";
+"Возвращаться к месту, где остановились" = "Atgriezties, kur apstājos";
+"Категории в стиле Liquid Glass" = "Kategorijas Liquid Glass stilā";
+"Использованные коды и ссылки" = "Izmantotie kodi un saites";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Kad vēstules kods ir nokopēts vai pieteikšanās saite atvērta, vēstule nonāk atkritnē, tiklīdz to aizverat. Vēstules ar karodziņu paliek.";
+"Размытый фон шапки" = "Izpludināta galvene";
+"Показывать категории" = "Rādīt kategorijas";

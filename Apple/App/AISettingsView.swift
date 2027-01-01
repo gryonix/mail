@@ -7,6 +7,10 @@ import SwiftUI
 struct AISettingsView: View {
     @AppStorage(TranslateTarget.key) private var target = "system"
     @AppStorage(TranslateTarget.autoKey) private var auto = false
+    @AppStorage(LetterTranslator.key) private var by = LetterTranslator.By.apple.rawValue
+    @AppStorage(LetterTranslator.helpKey) private var helper = ""
+    /// What was chosen with Google in it, until the person has agreed.
+    @State private var asked: (key: String, value: String)?
     @AppStorage("smartReplies") private var smartReplies = false
     @AppStorage("summarizePreviews") private var summarize = false
     @AppStorage(SummaryTarget.key) private var summaryLanguage = "same"
@@ -30,6 +34,19 @@ struct AISettingsView: View {
     @State private var loading = false
     private var weakLanguage: String { TranslateTarget.code }
 
+    private func choice(_ key: String, _ now: Binding<String>) -> Binding<String> {
+        Binding { now.wrappedValue } set: { value in
+            if value == "google", by != "google", helper != "google" { asked = (key, value) } else { put(key, value) }
+        }
+    }
+
+    private func put(_ key: String, _ value: String) {
+        if key == LetterTranslator.key {
+            by = value
+            if helper == value { helper = "" }
+        } else { helper = value }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -47,7 +64,35 @@ struct AISettingsView: View {
             } header: {
                 Text("ИИ")
             } footer: {
-                Text("Письма переводит и пересказывает модель Apple прямо на устройстве: текст никуда не отправляется, ключ и провайдер не нужны. Без Apple Intelligence письма переводит переводчик Apple, а пересказов и умных ответов нет.")
+                Text("Пересказы и умные ответы делает модель Apple прямо на устройстве, текст писем для них никуда не отправляется.")
+            }
+
+            Section {
+                Picker("Переводит", selection: choice(LetterTranslator.key, $by)) {
+                    ForEach(LetterTranslator.By.offered) { Text($0.name).tag($0.rawValue) }
+                }
+                .accessibilityIdentifier("ai.translator")
+                Picker("Помогает", selection: choice(LetterTranslator.helpKey, $helper)) {
+                    Text("Никто").tag("")
+                    ForEach(LetterTranslator.By.offered.filter { $0.rawValue != by }) { Text($0.name).tag($0.rawValue) }
+                }
+                .accessibilityIdentifier("ai.helper")
+                NavigationLink("Загруженные языки") { LoadedLanguagesView() }
+                    .accessibilityIdentifier("ai.languages")
+            } header: {
+                Text("Переводчик")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Помощник заново переводит только предложения, в которых нашлись ошибки, и остаётся лучший вариант.")
+                    if LetterTranslator.By.offered.contains(.google) { Text("Точнее всего переводит Google с помощью Apple. Чтобы ничего не покидало устройство, выберите Apple без помощника.") }
+                    if by == "google" || helper == "google" { Text("Google получает текст предложений и видит IP-адрес. Найденные имена, адреса, ссылки, номера, коды и суммы остаются на устройстве, предложения уходят вперемешку, без аккаунта и cookie.") }
+                }
+            }
+            .alert("Отправлять письма в Google?", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { wish in
+                Button("Отправлять") { put(wish.key, wish.value) }
+                Button("Отмена", role: .cancel) {}
+            } message: { _ in
+                Text("Google получает текст предложений и видит IP-адрес. Найденные имена, адреса, ссылки, номера, коды и суммы остаются на устройстве, предложения уходят вперемешку, без аккаунта и cookie.")
             }
 
             Section {

@@ -30,7 +30,7 @@
 "Переводить на" = "Aistrigh go";
 "Как в системе" = "Mar atá sa chóras";
 "Переводить автоматически" = "Aistrigh go huathoibríoch";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Déanann samhail Apple ar an bhfeiste an t-aistriúchán: ní sheoltar ríomhphoist áit ar bith. Go huathoibríoch, ní aistrítear ríomhphost ach go teanga eile seachas an teanga atá roghnaithe anseo.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Go huathoibríoch, ní aistrítear ríomhphost ach go teanga eile seachas an teanga atá roghnaithe anseo.";
 "1 строка" = "1 líne";
 "10 секунд" = "10 soicind";
 "2 строки" = "2 líne";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Cuir beannacht i gcuimhne dom";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Ag 17:00 ar an lá breithe, mura bhfuil beannacht tugtha agat fós. Is féidir glaoch nó scríobh ón bhfógra.";
 "Дни рождения" = "Laethanta breithe";
+"Приложение карт" = "Aip léarscáileanna";
+"Место в списке и письме" = "Áit i liostaí agus i litreacha";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Osclaítear liosta agus litir fhada san áit ar stop tú, fiú tar éis an aip a dhúnadh. Osclaítear liosta a d’fhág tú breis is uair an chloig ó shin ag an mbarr. Nuair atá sé seo múchta, osclaítear gach rud ag an mbarr i gcónaí.";
+"Возвращаться к месту, где остановились" = "Fill ar an áit ar stop mé";
+"Категории в стиле Liquid Glass" = "Catagóirí i stíl Liquid Glass";
+"Использованные коды и ссылки" = "Cóid agus naisc úsáidte";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Nuair a chóipeáiltear an cód i ríomhphost nó a osclaítear a nasc sínithe isteach, téann an ríomhphost sa bhosca bruscair a luaithe a fhágann tú é. Fanann ríomhphoist faoi bhratach.";
+"Размытый фон шапки" = "Ceanntásc doiléir";
+"Показывать категории" = "Taispeáin catagóirí";

@@ -21,7 +21,13 @@ final class MailPeople: @unchecked Sendable {
     }
 
     /// The device's own only while they are shown.
-    var all: [Person] { PeopleStore.deviceWanted ? everyone : everyone.filter { $0.account != ContactsMail.own } }
+    /// Without the mailboxes read for a copy only (`ContactsMail.quiet`).
+    var all: [Person] {
+        let own = PeopleStore.deviceWanted
+        return lock.withLock { people.values.filter { ($0.account != ContactsMail.own || own) && !quiet.contains($0.account) } }
+    }
+    private var quiet: Set<String> = []
+    fileprivate func hide(_ accounts: Set<String>) { lock.withLock { quiet = accounts } }
     var everyone: [Person] { lock.withLock { Array(people.values) } }
     func card(_ id: String) -> CNContact? { lock.withLock { people[id]?.card } }
     func owner(of address: String) -> Person? {
@@ -69,6 +75,9 @@ final class ContactsMail {
     }
 
     private(set) var on = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    /// Read and written for a copy between accounts, while the switch "Contacts" of the mailbox is off: shown nowhere.
+    private(set) var quiet = Set(UserDefaults.standard.stringArray(forKey: quietKey) ?? []).subtracting(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    private static let quietKey = "contactsCopyMailboxes"
     /// Why a mailbox did not answer, for its settings.
     private(set) var problem: [String: String] = [:]
     @ObservationIgnored private var books: [String: Book] = [:]
@@ -86,15 +95,38 @@ final class ContactsMail {
         return books[account].map { b in !b.readOnly.contains { href.hasPrefix($0) } } ?? false
     }
 
-    private func holds(_ account: String) -> Bool { account == Self.own || on.contains(account) }
+    /// Whether its cards are read, shown or not.
+    func holds(_ account: String) -> Bool { account == Self.own || on.contains(account) || quiet.contains(account) }
+
+    private func remember() {
+        UserDefaults.standard.set(on.sorted(), forKey: Self.key)
+        UserDefaults.standard.set(quiet.sorted(), forKey: Self.quietKey)
+        MailPeople.shared.hide(quiet)
+        PeopleStore.shared.again()
+    }
 
     // MARK: On and off
 
     /// Asks the server first: one without an address book does not stay switched on. What went wrong, or nil.
     func set(_ account: String, _ shown: Bool) async -> String? {
         problem[account] = nil
-        guard shown else { forget(account); return nil }
+        guard shown else {
+            // A copy goes on without being shown.
+            if PeopleCopy.shared.needs(account) { on.remove(account); quiet.insert(account); remember() } else { forget(account) }
+            return nil
+        }
         guard !on.contains(account) else { return nil }
+        if quiet.remove(account) != nil { on.insert(account); remember(); return nil }
+        return await open(account, shown: true)
+    }
+
+    /// For a copy: read and written from now on, and shown only if it is already.
+    func reach(_ account: String) async -> String? { holds(account) ? nil : await open(account, shown: false) }
+
+    /// No copy needs it any more.
+    func release(_ account: String) { if quiet.contains(account), !PeopleCopy.shared.needs(account) { forget(account) } }
+
+    private func open(_ account: String, shown: Bool) async -> String? {
         let microsoft = MailStore.shared.isMicrosoft(account)
         if microsoft, OAuthTokens.load(for: Self.tokens(account)) == nil {
             do {
@@ -102,10 +134,10 @@ final class ContactsMail {
                 try Keychain.save(password: try await OAuthClient.signIn(with: .microsoftContacts, hint: hint).tokens.keychainValue, for: Self.tokens(account))
             } catch { return MailStore.shared.message(for: error) }
         }
-        on.insert(account)
+        if shown { on.insert(account) } else { quiet.insert(account); MailPeople.shared.hide(quiet) }
         do {
             try await sync(account)
-            UserDefaults.standard.set(on.sorted(), forKey: Self.key)
+            remember()
             return nil
         } catch {
             forget(account)
@@ -119,7 +151,7 @@ final class ContactsMail {
     /// The mailbox is gone from the app, or its contacts are not wanted here. The server keeps them.
     func forget(_ account: String) {
         on.remove(account)
-        UserDefaults.standard.set(on.sorted(), forKey: Self.key)
+        quiet.remove(account)
         books[account] = nil
         problem[account] = nil
         PeopleCopy.shared.forget(account)
@@ -127,7 +159,7 @@ final class ContactsMail {
         MailStore.shared.engine.contactsUnlock(accountId: account, password: "")
         try? FileManager.default.removeItem(at: Self.file(account))
         MailPeople.shared.change(account, gone: { _ in true }, new: [])
-        PeopleStore.shared.again()
+        remember()
     }
 
     /// Where the Keychain has what Microsoft gave for the contacts of a mailbox.
@@ -151,8 +183,9 @@ final class ContactsMail {
     /// What was read last time.
     func load() async {
         if loading == nil {
+            MailPeople.shared.hide(quiet)
             loading = Task {
-                for a in on.sorted() + [Self.own] {
+                for a in on.union(quiet).sorted() + [Self.own] {
                     let url = Self.file(a)
                     let (book, people) = await Task.detached(priority: .userInitiated) { () -> (Book?, [MailPeople.Person]) in
                         guard let data = try? Data(contentsOf: url), let book = try? JSONDecoder().decode(Book.self, from: data) else { return (nil, []) }
@@ -174,7 +207,7 @@ final class ContactsMail {
         if quietly, let asked, asked.timeIntervalSinceNow > -300 { return }
         asked = .now
         await withTaskGroup(of: Void.self) { group in
-            for a in accounts {
+            for a in MailStore.shared.allAccounts where on.contains(a.id) || quiet.contains(a.id) {
                 group.addTask { @MainActor in
                     do { try await self.sync(a.id); self.problem[a.id] = nil } catch {
                         DebugLog.write("contacts of a mailbox: \(error)")
@@ -208,7 +241,7 @@ final class ContactsMail {
             let there = try await MailStore.shared.engine.mailContacts(accountId: account, known: was.cards.mapValues(\.etag))
             let hrefs = Set(there.hrefs), fresh = Dictionary(there.fresh.map { ($0.href, Held(etag: $0.etag, vcard: $0.vcard)) }) { a, _ in a }
             // Switched off while its server was being asked.
-            guard on.contains(account) else { return }
+            guard holds(account) else { return }
             var book = Book(home: there.home, readOnly: there.readOnly, cards: was.cards.filter { hrefs.contains($0.key) })
             let gone = Set(was.cards.keys).subtracting(hrefs)
             book.cards.merge(fresh) { $1 }

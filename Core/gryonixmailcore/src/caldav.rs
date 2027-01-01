@@ -12,6 +12,8 @@
 //! redirected `PROPFIND` into a `GET`) and because the password is sent only
 //! where the person pointed it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -69,6 +71,8 @@ pub struct Client {
     /// addresses the server gives (`/dav/cal/me/work/`) are relative to.
     home: Url,
     service: &'static Service,
+    /// A guessed address that may be only the domain's website: the password is kept back until it asks for one.
+    unasked: Arc<AtomicBool>,
 }
 
 /// A calendar of the account, as the server describes it.
@@ -356,6 +360,16 @@ pub(crate) fn etag_header(etag: &str) -> String {
 
 // MARK: - Addresses
 
+/// Whether nobody named this address as a server: it is only the domain of the mail address or of the mail server.
+fn is_website(config: &AccountConfig, start: &Url) -> bool {
+    let host = start.host_str().unwrap_or_default();
+    let domain = config.email.rsplit_once('@').map(|(_, d)| d.trim().to_ascii_lowercase()).unwrap_or_default();
+    let imap = config.imap_host.trim().to_ascii_lowercase();
+    let named = Url::parse(&with_scheme(&config.jmap_url)).ok().and_then(|u| u.host_str().map(str::to_string));
+    host != imap && named.as_deref() != Some(host)
+        && (host == domain || parent_domains(&domain).iter().chain(&parent_domains(&imap)).any(|p| p == host))
+}
+
 /// Whether two hosts are one site: the same, or sharing their last two names
 /// (`caldav.icloud.com` and `p12-caldav.icloud.com`). An address of numbers or
 /// a one-word name is only itself.
@@ -365,9 +379,8 @@ fn same_site(a: &str, b: &str) -> bool {
         return true;
     }
     let tail = |h: &str| -> Option<String> {
-        let parts: Vec<&str> = h.split('.').collect();
-        let numeric = parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()));
-        (parts.len() >= 2 && !numeric).then(|| parts[parts.len() - 2..].join("."))
+        let numeric = h.chars().all(|c| c.is_ascii_digit() || c == '.');
+        if numeric { None } else { crate::netpolicy::registered(h) }
     };
     matches!((tail(&a), tail(&b)), (Some(x), Some(y)) if x == y)
 }
@@ -505,7 +518,10 @@ pub fn exchange_ews_guesses(config: &AccountConfig) -> Vec<String> {
 /// `a.b.example.de` → `b.example.de`, `example.de` — never a bare top-level name.
 pub(crate) fn parent_domains(name: &str) -> Vec<String> {
     let labels: Vec<&str> = name.trim().trim_end_matches('.').split('.').filter(|l| !l.is_empty()).collect();
-    (1..labels.len().saturating_sub(1)).map(|i| labels[i..].join(".")).collect()
+    (1..labels.len().saturating_sub(1)).map(|i| labels[i..].join("."))
+        // "co.uk" is nobody's: `mail.co.uk` would be handed the password of everybody under it.
+        .filter(|d| crate::netpolicy::registered(d).is_some())
+        .collect()
 }
 
 /// The path of an address, which is what the app keeps and what the server's
@@ -552,6 +568,7 @@ impl Client {
             site: home.host_str().unwrap_or_default().to_string(),
             home,
             service: &CALENDARS,
+            unasked: Default::default(),
         })
     }
 
@@ -593,7 +610,7 @@ impl Client {
         let mut refused: Option<MailError> = None;
         let mut unreachable: Option<MailError> = None;
         for start in starts {
-            let probe = Self { http: http.clone(), auth: auth.clone(), site: start.host_str().unwrap_or_default().to_string(), home: start.clone(), service };
+            let probe = Self { http: http.clone(), auth: auth.clone(), site: start.host_str().unwrap_or_default().to_string(), home: start.clone(), service, unasked: Arc::new(AtomicBool::new(is_website(config, start))) };
             match probe.find_home(start).await {
                 Ok(home) => return Ok(Ok(Self { home, ..probe })),
                 Err(e @ MailError::Auth { .. }) => refused = Some(e),
@@ -666,11 +683,15 @@ impl Client {
         let mut method = Method::from_bytes(method.as_bytes()).map_err(MailError::protocol)?;
         let mut url = url.clone();
         let mut body = body;
-        for _ in 0..=MAX_REDIRECTS {
+        for _ in 0..=MAX_REDIRECTS + 1 {
+            let unasked = self.unasked.load(Ordering::Relaxed);
             let mut req = self.http.request(method.clone(), url.clone()).timeout(WAIT);
             // The password goes only to this site.
             if url.host_str().is_some_and(|h| same_site(&self.site, h)) {
-                req = req.header("Authorization", &self.auth);
+                crate::netpolicy::check(url.as_str())?;
+                if !unasked {
+                    req = req.header("Authorization", &self.auth);
+                }
             }
             for (k, v) in headers {
                 req = req.header(*k, v);
@@ -695,6 +716,11 @@ impl Client {
                     body = None;
                 }
                 url = next;
+                continue;
+            }
+            // It asks for a sign-in, or it is a calendar server that also speaks to strangers.
+            if unasked && matches!(status, 401 | 207) && url.host_str().is_some_and(|h| same_site(&self.site, h)) {
+                self.unasked.store(false, Ordering::Relaxed);
                 continue;
             }
             let etag = resp.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
@@ -1118,6 +1144,40 @@ fn resources_of(at: &Url, resps: &[Resp]) -> Vec<Resource> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A site that answers every request alike, or with 207 or 200 once the password came along.
+    async fn site(first: &'static str) -> (Url, Arc<AtomicBool>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = at(&format!("http://{}/", l.local_addr().unwrap()));
+        let told = Arc::new(AtomicBool::new(false));
+        let t = told.clone();
+        tokio::spawn(async move {
+            while let Ok((mut c, _)) = l.accept().await {
+                let mut b = [0u8; 4096];
+                let n = c.read(&mut b).await.unwrap_or(0);
+                let with = String::from_utf8_lossy(&b[..n]).to_ascii_lowercase().contains("authorization:");
+                if with { t.store(true, Ordering::SeqCst); }
+                let _ = c.write_all(format!("HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", if with { "200 OK" } else { first }).as_bytes()).await;
+            }
+        });
+        (url, told)
+    }
+
+    #[tokio::test]
+    async fn a_website_gets_the_password_only_when_it_asks() {
+        // The site is the domain of the mail address, or it is the server the person named.
+        for (first, mail, named, given) in [
+            ("404 Not Found", "me@127.0.0.1", "mail.example.org", false),
+            ("401 Unauthorized", "me@127.0.0.1", "mail.example.org", true),
+            ("404 Not Found", "me@example.org", "127.0.0.1", true),
+        ] {
+            let (url, told) = site(first).await;
+            let config = AccountConfig { email: mail.into(), imap_host: named.into(), ..AccountConfig::default() };
+            let _ = Client::look(&config, "pw", &[url], &super::CALENDARS).await;
+            assert_eq!(told.load(Ordering::SeqCst), given, "{first} {mail}");
+        }
+    }
 
     fn at(s: &str) -> Url {
         Url::parse(s).unwrap()

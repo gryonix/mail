@@ -14,8 +14,8 @@ enum DayIsland {
 
     /// True: the island stands for that notice.
     static func plan(_ id: String, title: String, lines: [String], count: Int, at: Date) async -> Bool {
-        let there = Activity<DayIslandAttributes>.activities.filter { $0.attributes.id == id && $0.activityState == .pending }
-        guard allowed else { for a in there { await a.end(nil, dismissalPolicy: .immediate) }; return false }
+        let there = Activity<DayIslandAttributes>.activities.filter { $0.attributes.id == id && $0.activityState.isPending }
+        guard #available(iOS 26.0, *), allowed else { for a in there { await a.end(nil, dismissalPolicy: .immediate) }; return false }
         // What the island may carry is limited, and more than this is not shown.
         let state = DayIslandAttributes.ContentState(lines: lines.prefix(6).map { String($0.prefix(120)) }, count: count)
         let content = ActivityContent(state: state, staleDate: at.addingTimeInterval(stays))
@@ -37,12 +37,12 @@ enum DayIsland {
 
     /// Days that are planned no more.
     static func keep(_ ids: Set<String>) async {
-        for a in Activity<DayIslandAttributes>.activities where a.activityState == .pending && a.attributes.id.hasPrefix(DayBrief.notice) && !ids.contains(a.attributes.id) { await a.end(nil, dismissalPolicy: .immediate) }
+        for a in Activity<DayIslandAttributes>.activities where a.activityState.isPending && a.attributes.id.hasPrefix(DayBrief.notice) && !ids.contains(a.attributes.id) { await a.end(nil, dismissalPolicy: .immediate) }
     }
 
     /// The day was looked at, or it is an hour ago.
     static func end(seen: Bool) {
-        for a in Activity<DayIslandAttributes>.activities where a.activityState != .pending && (seen || a.attributes.start < .now.addingTimeInterval(-stays)) {
+        for a in Activity<DayIslandAttributes>.activities where !a.activityState.isPending && (seen || a.attributes.start < .now.addingTimeInterval(-stays)) {
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }
     }

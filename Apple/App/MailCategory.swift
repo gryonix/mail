@@ -267,7 +267,7 @@ struct MailboxFilter: View {
 #endif
 
 /// The buttons under the title: one round button for each kind, the chosen one
-/// opens into a coloured pill with its name.
+/// opens into a coloured pill with its name, also on the strip of glass.
 struct CategoryChips: View {
     @Environment(MailStore.self) private var store
     #if os(iOS)
@@ -276,6 +276,11 @@ struct CategoryChips: View {
     #else
     private let narrow = false
     #endif
+    static let panelKey = "categoriesOnPanel"
+    /// Whether the header, title and categories together, is blurred.
+    static let groundKey = "headerBlurred"
+    /// On a strip of glass, or each button by itself.
+    @AppStorage(CategoryChips.panelKey) private var onPanel = false
 
     private static var idle: Color {
         #if os(iOS)
@@ -286,15 +291,56 @@ struct CategoryChips: View {
     }
 
     var body: some View {
+        if onPanel {
+            glassStrip
+                .clipShape(.capsule)
+                .frosted(.regular, in: .capsule)
+                .padding(.horizontal, narrow ? 12 : 16)
+                .padding(.vertical, 6)
+        } else {
+            row
+        }
+    }
+
+    private func choose(_ kind: MailCategory) {
+        Haptics.play(.selection)
+        // A tap on the open category lets go of it: back to "Вся почта".
+        Motion.run(Motion.snappy) { store.setCategory(store.category == kind && kind != .all ? .all : kind) }
+    }
+
+    /// All kinds at once, nothing scrolls: the chosen one has its name, the others share the width it leaves.
+    private var glassStrip: some View {
+        HStack(spacing: 2) {
+            ForEach(MailCategory.allCases) { kind in
+                let on = store.category == kind
+                Button { choose(kind) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: kind.symbol)
+                        if on { Text(kind.title).lineLimit(1).minimumScaleFactor(0.8) }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, on ? (narrow ? 12 : 16) : 0)
+                    .frame(maxWidth: on ? nil : .infinity)
+                    .frame(height: 36)
+                    .foregroundStyle(on ? Color.white : Color.secondary)
+                    .background(on ? kind.color : .clear, in: Capsule())
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(on ? 1 : 0)
+                .accessibilityLabel(kind.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+    }
+
+    private var row: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: narrow ? 6 : 8) {
                 ForEach(MailCategory.allCases) { kind in
                     let on = store.category == kind
-                    Button {
-                        Haptics.play(.selection)
-                        // A tap on the open category lets go of it: back to "Вся почта".
-                        Motion.run(Motion.snappy) { store.setCategory(on && kind != .all ? .all : kind) }
-                    } label: {
+                    Button { choose(kind) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: kind.symbol)
                             if on { Text(kind.title).lineLimit(1) }

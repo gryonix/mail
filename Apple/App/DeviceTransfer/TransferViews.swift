@@ -94,8 +94,8 @@ struct QuickTransferSendView: View {
             Text("Разрешайте, только если на другом устройстве тот же код.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             HStack(spacing: 12) {
-                Button("Отклонить", role: .cancel) { model.decline() }.buttonStyle(.glass)
-                Button("Разрешить") { model.allow() }.buttonStyle(.glassProminent)
+                Button("Отклонить", role: .cancel) { model.decline() }.glassButton()
+                Button("Разрешить") { model.allow() }.glassButton(prominent: true)
                     .accessibilityIdentifier("quicktransfer.allow")
             }
             .controlSize(.large)
@@ -105,14 +105,14 @@ struct QuickTransferSendView: View {
     private func sentCaption(_ device: String) -> some View {
         VStack(spacing: 14) {
             Text("Отправлено на «\(device)»").font(.headline)
-            Button("Готово") { dismiss() }.buttonStyle(.glassProminent).controlSize(.large)
+            Button("Готово") { dismiss() }.glassButton(prominent: true).controlSize(.large)
         }
     }
 
     private func failedCaption(_ message: String) -> some View {
         VStack(spacing: 14) {
             Text(verbatim: message).multilineTextAlignment(.center)
-            Button("Попробовать ещё раз") { Task { await model.start() } }.buttonStyle(.glassProminent)
+            Button("Попробовать ещё раз") { Task { await model.start() } }.glassButton(prominent: true)
         }
     }
 
@@ -209,11 +209,11 @@ struct QuickTransferReceiveView: View {
         case .receiving:
             Text("Получение…").foregroundStyle(.secondary)
         case .received:
-            Button("Готово") { dismiss() }.buttonStyle(.glassProminent).controlSize(.large)
+            Button("Готово") { dismiss() }.glassButton(prominent: true).controlSize(.large)
         case .failed(let message):
             VStack(spacing: 14) {
                 Text(verbatim: message).multilineTextAlignment(.center)
-                Button("Попробовать ещё раз") { model.retry() }.buttonStyle(.glassProminent)
+                Button("Попробовать ещё раз") { model.retry() }.glassButton(prominent: true)
             }
         }
     }
@@ -271,7 +271,7 @@ struct QuickTransferCodeBadge: View {
             .kerning(10)
             .padding(.horizontal, 28)
             .padding(.vertical, 14)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frosted(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .transition(.scale.combined(with: .opacity))
             .accessibilityIdentifier("quicktransfer.code")
     }

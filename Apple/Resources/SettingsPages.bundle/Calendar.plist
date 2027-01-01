@@ -101,6 +101,24 @@
 			</array>
 		</dict>
 		<dict>
+			<key>DefaultValue</key>
+			<string>apple</string>
+			<key>Key</key>
+			<string>mapsApp</string>
+			<key>Title</key>
+			<string>Приложение карт</string>
+			<key>Titles</key>
+			<array>
+				<string>Apple</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>apple</string>
+			</array>
+		</dict>
+		<dict>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>

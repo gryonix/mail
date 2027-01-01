@@ -1,3 +1,4 @@
+import CoreLocation
 import PDFKit
 import CoreImage
 import XCTest
@@ -29,6 +30,8 @@ final class MailUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB", "-undoSendDelay", "0",
                                "-smartReplies", "NO", "-summarizePreviews", "NO"]
         app.launchEnvironment = ["GM_UITEST": server.url, "GM_UITEST_USERS": "\(me),\(school)"]
+        // Right after an installation the system may have started it by itself, without the made-up mailboxes.
+        app.terminate()
         app.launch()
     }
 
@@ -89,9 +92,14 @@ final class MailUITests: XCTestCase {
         if inBar.waitForExistence(timeout: 5) {
             // The strip is scrolled to what stands beyond its ends.
             if !isPad, name != "Search", app.tabBars.buttons["Search"].exists {
-                let strip = app.tabBars.buttons[app.tabBars.buttons["Calendar"].isSelected ? "Mailboxes" : "Calendar"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), end = app.tabBars.buttons["Search"].frame.minX - 8
-                func drag(_ by: CGFloat) { strip.press(forDuration: 0.02, thenDragTo: strip.withOffset(CGVector(dx: by, dy: 0))); RunLoop.current.run(until: .now.addingTimeInterval(1)) }
-                if inBar.frame.midX > end - 20 { drag(-100) } else if inBar.frame.midX < 40 { drag(180) }
+                let end = app.tabBars.buttons["Search"].frame.minX - 8
+                for _ in 0..<6 where inBar.frame.midX > end - 20 || inBar.frame.midX < 40 {
+                    // Any button in sight but the chosen one: its glass would be pulled instead of the strip.
+                    guard let hold = app.tabBars.buttons.allElementsBoundByIndex.first(where: { !$0.isSelected && $0.label != "Search" && $0.frame.midX > 50 && $0.frame.midX < end - 40 }) else { break }
+                    let from = hold.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                    from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: inBar.frame.midX < 40 ? 180 : -100, dy: 0)))
+                    RunLoop.current.run(until: .now.addingTimeInterval(1))
+                }
             }
             inBar.tap()
             return
@@ -124,7 +132,7 @@ final class MailUITests: XCTestCase {
         if !isPad {
             let names = app.tabBars.buttons.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
             print("UITEST tabs:", names)
-            XCTAssertEqual(names, ["My Day", "Mail", "Mailboxes", "Calendar", "Reminders", "Search"])
+            XCTAssertEqual(names.filter { $0 != "Search" }, ["My Day", "Mail", "Mailboxes", "Calendar", "Reminders", "Notes", "Contacts", "Settings"])
             picture("tabs-mail")
         }
         if !isPad {
@@ -167,8 +175,8 @@ final class MailUITests: XCTestCase {
             app.tabBars.buttons["Mail"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: search, withVelocity: .slow, thenHoldForDuration: 0.1)
             RunLoop.current.run(until: .now.addingTimeInterval(1))
             picture("tabs-reminders")
-            XCTAssertTrue(app.tabBars.buttons["Reminders"].isSelected, "pulled as far as the last section")
-            XCTAssertLessThan(app.tabBars.buttons["Reminders"].frame.maxX, app.tabBars.buttons["Search"].frame.minX, "and the strip has come along")
+            XCTAssertTrue(app.tabBars.buttons["Settings"].isSelected, "pulled as far as the last section")
+            XCTAssertLessThan(app.tabBars.buttons["Settings"].frame.maxX, app.tabBars.buttons["Search"].frame.minX, "and the strip has come along")
             app.tabBars.buttons["Search"].firstMatch.tap()
             see(app.searchFields.firstMatch, "the search field", 5)
             RunLoop.current.run(until: .now.addingTimeInterval(1))
@@ -217,14 +225,13 @@ final class MailUITests: XCTestCase {
         app.tabBars.buttons["Mail"].firstMatch.press(forDuration: 0.8)
         see(button("Section Order"), "the way to the sections")
         button("Section Order").tap()
-        for name in ["My Day", "Mailboxes", "Calendar", "Reminders"] {
+        for name in ["My Day", "Mailboxes", "Calendar", "Reminders", "Notes", "Contacts"] {
             let one = app.switches[name].firstMatch
             see(one, name)
             (one.switches.firstMatch.exists ? one.switches.firstMatch : one).tap()
         }
         until("the last one stays") { !app.switches["Mail"].firstMatch.isEnabled }
         picture("sections-one")
-        button("Done").tap()
         until("one tab and the search") { !app.tabBars.buttons["Calendar"].exists && app.tabBars.buttons["Mail"].exists }
         // A link still finds its way into a section that is off.
         XCUIDevice.shared.system.open(URL(string: "gryonixmail://day")!)
@@ -375,6 +382,24 @@ final class MailUITests: XCTestCase {
         until("it left the list") { !text("Winter sale").exists }
     }
 
+    /// 2026-12-31: what was deleted stood in the list until the server had answered, a conversation for each of its letters.
+    func testADeletedConversationIsGoneAtOnce() {
+        see(text("Class trip"), "the conversation", 20)
+        // What the app does after its start is over.
+        RunLoop.current.run(until: .now.addingTimeInterval(4))
+        server.slowness = 4
+        text("Class trip").press(forDuration: 1.2)
+        see(button("Delete"), "the menu")
+        button("Delete").tap()
+        if app.alerts.buttons["Delete"].waitForExistence(timeout: 1) { app.alerts.buttons["Delete"].tap() }
+        until("it left the list", 2.5) { !text("Class trip").exists }
+        // The next letter is opened and read meanwhile, and the list with it.
+        for _ in 0..<12 { XCTAssertFalse(text("Class trip").exists, "it came back"); RunLoop.current.run(until: .now.addingTimeInterval(1)) }
+        server.slowness = 0
+        until("it is in the bin", 20) { server.letters(of: school, in: "trash").count { $0.subject.contains("Class trip") } == 2 }
+        XCTAssertFalse(text("Class trip").exists)
+    }
+
     /// 2026-12-23: the app closed itself when the calendar was opened right after a letter was sent.
     func testEveryTabOpensRightAfterSending() {
         openLetter("Game night")
@@ -487,6 +512,225 @@ final class MailUITests: XCTestCase {
         app.swipeUp(); picture("own-6"); app.swipeUp(); picture("own-7")
     }
 
+    /// 2026-12-31: the copy from one account into another stands under "Sync", and the button to delete a person has no word.
+    func testContactsAreCopiedFromTheSyncPage() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        app.launchArguments += ["-gmFakePeople"]
+        app.launch()
+        tab("Contacts")
+        see(text("Kate"), "the people", 20)
+        text("Kate").swipeLeft(velocity: .slow)
+        see(button("Delete"), "the button to delete")
+        picture("contact-delete")
+        text("Kate").tap()
+        tab("Settings")
+        see(text("Sync"), "the line of the sync")
+        text("Sync").tap()
+        let line = app.buttons["sync.accounts.contacts"].firstMatch
+        for _ in 0..<5 where !line.isHittable { app.swipeUp(velocity: .slow) }
+        picture("sync-accounts")
+        line.tap()
+        see(app.switches["copy.to.\(school)"].firstMatch, "the mailbox to copy into")
+        picture("sync-accounts-page")
+    }
+
+    /// 2026-12-31: "On My Devices" is an account to copy into, and calendars, reminders and notes are copied like contacts.
+    func testEverythingIsCopiedBetweenAccounts() throws {
+        try onlyOnThePhone()
+        let sign = "/tmp/gryonixmail-uitest/copy-changed"
+        try? FileManager.default.removeItem(atPath: sign)
+        app.terminate()
+        app.launchArguments += ["-gmFakePeople"]
+        app.launchEnvironment["GM_UITEST_COPY"] = sign
+        app.launch()
+        see(text("Timetable"), "the inbox", 20)
+        func page(_ name: String) {
+            let line = app.buttons["sync.accounts." + name].firstMatch
+            for _ in 0..<5 where !line.isHittable { app.swipeUp(velocity: .slow) }
+            line.tap()
+        }
+        func turnOn(_ id: String, line: UInt = #line) {
+            let to = app.switches["copy.to." + id].firstMatch
+            until("the account to copy into", 10, line: line) { to.exists }
+            (to.switches.firstMatch.exists ? to.switches.firstMatch : to).tap()
+        }
+        func close() { app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Close", "Confirm"])).firstMatch.tap() }
+        tab("Settings")
+        see(text("Sync"), "the line of the sync")
+        text("Sync").tap()
+        page("contacts")
+        see(app.switches["copy.to.local"].firstMatch, "the devices as an account to copy into")
+        picture("copy-contacts-1")
+        turnOn("local")
+        see(text("7 of 7"), "the contacts are on the devices", 20)
+        picture("copy-contacts-2")
+        close()
+        page("calendars")
+        turnOn(school)
+        until("the event is on the server", 30) { server.calendars.values.joined().contains { $0.contains("Regatta") } }
+        see(text("1 of 1"), "it says so", 20)
+        picture("copy-calendars")
+        close()
+        page("reminders")
+        turnOn(school)
+        until("the reminder is on the server", 30) { server.calendars.values.joined().contains { $0.contains("Buy varnish") } }
+        picture("copy-reminders")
+        close()
+        page("notes")
+        turnOn(school)
+        until("the notes are copied", 30) { app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' copied'")).firstMatch.exists }
+        picture("copy-notes")
+        close()
+        picture("copy-lines")
+        // Everything changes at the original.
+        try "".write(toFile: sign, atomically: true, encoding: .utf8)
+        until("the changed event is there by itself", 60) { server.calendars.values.joined().contains { $0.contains("Regatta moved") } }
+        until("the changed reminder is there by itself", 40) { server.calendars.values.joined().contains { $0.contains("Buy blue varnish") } }
+        XCTAssertEqual(server.calendars.values.joined().count, 2, "changed and not written a second time")
+        until("the app has looked", 30) { (try? String(contentsOfFile: sign, encoding: .utf8))?.isEmpty == false }
+        XCTAssertEqual(try? String(contentsOfFile: sign, encoding: .utf8), "ok")
+        // Nothing of it was switched on for that: the sections of the mailbox are the person's own choice.
+        app.launchEnvironment["GM_UITEST_COPY"] = nil
+        app.launchArguments += ["-keepsPlace.settings", "NO"]
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        openSchoolSettings()
+        for use in ["calendar", "reminders", "notes"] {
+            let one = app.switches["mailbox.use." + use].firstMatch
+            for _ in 0..<4 where !(one.exists && one.isHittable) { app.swipeUp(velocity: .slow) }
+            XCTAssertFalse(isOn(one), use)
+        }
+        picture("copy-uses")
+    }
+
+    /// 2026-12-31: the app runs from iOS 18 on (`GM_SIMULATOR` names such a simulator). Every section, a letter and the new-letter window.
+    func testEverySectionStands() throws {
+        try onlyOnThePhone()
+        let system = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        func look(_ name: String) { RunLoop.current.run(until: .now.addingTimeInterval(1.2)); picture("ios\(system)-\(name)") }
+        see(text("Timetable"), "the inbox", 30); look("mail")
+        openLetter("Exam results"); see(text("the results are out"), "the letter", 15); look("letter")
+        app.navigationBars.buttons.firstMatch.tap()
+        see(text("Timetable"), "the list again")
+        button("New Message").tap(); look("compose")
+        app.terminate(); app.launch(); see(text("Timetable"), "the inbox", 30)
+        for name in ["Mailboxes", "Calendar", "Reminders", "Notes", "Contacts", "Settings", "My Day", "Search"] {
+            tab(name); look(name.lowercased().replacingOccurrences(of: " ", with: "-"))
+            XCTAssertEqual(app.state, .runningForeground, name)
+            if name == "Notes" {
+                app.buttons["note.new"].firstMatch.tap()
+                see(app.textViews["note.text"].firstMatch, "a new note", 10); look("note")
+                app.navigationBars.buttons.firstMatch.tap()
+            }
+            if name == "Reminders" { button("New Reminder").tap(); look("reminder"); app.terminate(); app.launch(); see(app.tabBars.firstMatch, "the bar", 30) }
+        }
+    }
+
+    /// 2026-12-31: a place is chosen as in Apple's Reminders. That it rings on arriving only a real phone shows: the
+    /// simulator does not follow the borders of places, Apple's own reminder keeps silent in it too.
+    func testAPlaceIsChosenOnTheMap() throws {
+        try onlyOnThePhone()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func answer() {
+            for name in ["Allow While Using App", "Allow"] where board.alerts.buttons[name].firstMatch.waitForExistence(timeout: 3) { board.alerts.buttons[name].firstMatch.tap() }
+        }
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 52.5000, longitude: 13.3500))
+        tab("Reminders")
+        button("New Reminder").tap()
+        app.typeText("Buy bread")
+        app.buttons["Edit Details"].firstMatch.exists ? app.buttons["Edit Details"].firstMatch.tap() : app.buttons["Details"].firstMatch.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5))
+        app.swipeUp()
+        let on = app.switches["Location"].firstMatch
+        see(on, "the switch of the place", 8)
+        on.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); app.swipeUp(); picture("place-buttons")
+        app.buttons["Other"].firstMatch.tap()
+        answer()
+        let search = app.searchFields.firstMatch
+        see(search, "the search", 10); picture("place-list")
+        search.tap(); search.typeText("Alexanderplatz")
+        let hit = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Berlin'")).firstMatch
+        see(hit, "a place of Apple Maps", 20); hit.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(4)); picture("place-map")
+        let map = app.descendants(matching: .any)["place.radius"].firstMatch
+        see(map, "the circle", 10)
+        let before = map.value as? String ?? ""
+        let middle = map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        middle.withOffset(CGVector(dx: 50, dy: 0)).press(forDuration: 0.2, thenDragTo: middle.withOffset(CGVector(dx: 130, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        RunLoop.current.run(until: .now.addingTimeInterval(2)); picture("place-pulled")
+        XCTAssertNotEqual(map.value as? String ?? "", before, "the circle was pulled")
+        func done(_ page: String) {
+            let tick = app.navigationBars[page].buttons["Done"].firstMatch
+            see(tick, "the tick of \(page)", 5); tick.tap(); answer()
+        }
+        done("Location")
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("place-chosen")
+        done("Details")
+        see(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Arriving'")).firstMatch, "the place under the reminder", 8); picture("place-row")
+    }
+
+    /// 2026-12-31: today stands in the middle of the month, whatever its look; the hours open with now in the middle.
+    func testTodayIsInTheMiddle() throws {
+        try onlyOnThePhone()
+        func open(_ mode: String) {
+            app.terminate()
+            app.launchArguments += ["-gmFakeEvents", "-calendarWeekNumbers", "YES", "-calendarPlace", "{ level = month; }", "-calendarMode", mode, "-calendarDayStyle", "day"]
+            app.launch()
+            tab("Calendar")
+            see(app.buttons["Today"].firstMatch, "the calendar", 20)
+            RunLoop.current.run(until: .now.addingTimeInterval(2))
+        }
+        let words = DateFormatter()
+        words.locale = Locale(identifier: "en_GB")
+        words.dateFormat = "EEEE"
+        let weekday = words.string(from: .now)
+        words.dateFormat = "d"
+        let number = words.string(from: .now)
+        func today() -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label MATCHES %@", weekday, ".*\\b\(number)\\b.*")).firstMatch }
+        for mode in ["compact", "stacked", "details"] {
+            open(mode)
+            picture("today-" + mode)
+            let at = today().frame.midY / app.frame.height
+            XCTAssertTrue((0.3...0.65).contains(at), "\(mode): today is at \(at)")
+        }
+        app.swipeUp(); app.swipeUp()
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("today-line")
+        app.buttons["Today"].firstMatch.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5))
+        XCTAssertTrue((0.3...0.65).contains(today().frame.midY / app.frame.height), "back on today")
+        today().tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5)); picture("today-hours")
+        app.navigationBars.buttons.firstMatch.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5)); picture("today-back")
+        app.navigationBars.buttons.firstMatch.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5)); picture("today-year")
+        open("list"); picture("today-list")
+    }
+
+    /// 2026-12-31: the row over the keyboard grows into the field for the model.
+    func testTheModelIsAskedInTheRowOverTheKeyboard() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        app.launchEnvironment["GM_FAKE_DRAFT"] = "Dear Anna, Friday suits me well."
+        app.launch()
+        see(text("Game night"), "the inbox", 20)
+        openLetter("Game night")
+        reply()
+        let ask = app.buttons["Write with AI"].firstMatch
+        see(ask, "the button"); picture("ask-0")
+        ask.tap()
+        let field = app.descendants(matching: .any)["compose.ask"].firstMatch
+        see(field, "the field for the model")
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("ask-1")
+        XCTAssertFalse(app.buttons["Hide keyboard"].exists && app.buttons["Hide keyboard"].isHittable, "nothing lies over the button to write")
+        field.typeText("agree to meet on Friday"); picture("ask-2")
+        app.buttons["Write"].firstMatch.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5)); picture("ask-3")
+        until("it stands in the letter", 15) { (app.textViews.firstMatch.value as? String ?? "").contains("Friday suits me") }
+        XCTAssertFalse(field.exists, "the row is back"); RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("ask-4")
+    }
+
     /// 2026-12-28: two signatures of a mailbox, one for new letters and one for answers, changed in the letter itself.
     func testTwoSignaturesOfAMailbox() throws {
         try onlyOnThePhone()
@@ -504,13 +748,14 @@ final class MailUITests: XCTestCase {
             focus(field)
             field.typeText(words)
             picture("signature-page")
-            app.navigationBars.buttons.firstMatch.tap()
+            // The button of the page before is still there, out of sight.
+            app.navigationBars.buttons.allElementsBoundByIndex.first { $0.isHittable }?.tap()
             see(button("Add Signature"), "the list again")
         }
         button("For Replies").tap()
         app.buttons["Friendly"].firstMatch.tap()
         picture("signatures")
-        again()
+        again(); tab("Mail")
         see(text("Timetable"), "the inbox", 20)
         text("Timetable").tap()
         reply()
@@ -540,7 +785,7 @@ final class MailUITests: XCTestCase {
             until("\(s) switched on", 20) { isOn(one) && one.isEnabled }
         }
         picture("mailbox-uses")
-        again()
+        again(); tab("Mail")
         see(text("Timetable"), "the inbox", 20)
         tab("Contacts")
         see(text("Mia Sommer"), "the contact of the mailbox")
@@ -560,18 +805,18 @@ final class MailUITests: XCTestCase {
     func testPeopleOfALetterGoToTheContacts() throws {
         try onlyOnThePhone()
         server.addCard("mia", "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:mia\r\nN:Sommer;Mia;;;\r\nFN:Mia Sommer\r\nEMAIL;TYPE=HOME:mia@friends.test\r\nTEL;TYPE=CELL:+43 660 1234567\r\nEND:VCARD\r\n")
-        server.add(to: school, subject: "Boat trip", from: ("Nora Winter", "nora@friends.test"),
-                   text: "Hi!\n\nMia has a new number: +43 699 1112223, or write to mia@friends.test.\nThe order number is 1234567890.\n\nNora Winter\nTel. +43 660 7654321", minutesAgo: 1)
+        server.add(to: school, subject: "Boat trip", from: ("Nela Sturm", "nela@friends.test"),
+                   text: "Hi!\n\nMia has a new number: +43 699 1112223, or write to mia@friends.test.\nThe order number is 1234567890.\n\nNela Sturm\nTel. +43 660 7654399", minutesAgo: 1)
         see(text("Timetable"), "the inbox", 20)
         openSchoolSettings()
         let uses = app.switches["mailbox.use.contacts"].firstMatch
         for _ in 0..<6 where !(uses.exists && uses.isHittable) { app.swipeUp(velocity: .slow) }
         (uses.switches.firstMatch.exists ? uses.switches.firstMatch : uses).tap()
         until("switched on", 20) { isOn(uses) }
-        again()
+        again(); tab("Mail")
         openLetter("Boat trip")
         let add = app.buttons["letter.newPerson"].firstMatch
-        see(add, "that Nora is new")
+        see(add, "that Nela is new")
         let number = app.links["+43 699 1112223"].firstMatch
         see(number, "the number is a link")
         XCTAssertFalse(app.links["1234567890"].exists)
@@ -582,6 +827,9 @@ final class MailUITests: XCTestCase {
         picture("letter-people-menu")
         button("Add to Contact").tap()
         see(text("Mia Sommer"), "the people to choose from")
+        // She may lie under the search field.
+        app.swipeUp(velocity: .slow)
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
         text("Mia Sommer").tap()
         let save = app.buttons["contact.save"].firstMatch
         see(save, "Mia's card with the number")
@@ -595,17 +843,17 @@ final class MailUITests: XCTestCase {
         picture("letter-people-known")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         until("the menu is gone") { !button("Open Contact").exists }
-        see(add, "Nora is still new")
+        see(add, "Nela is still new")
         add.tap()
         button("Create Contact").tap()
-        see(save, "Nora's card")
+        see(save, "Nela's card")
         RunLoop.current.run(until: .now.addingTimeInterval(1))
         picture("letter-people-new")
-        if app.buttons.containing(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Account", "iPhone")).firstMatch.exists { button("Account").tap(); button(school).tap() }
+        if app.buttons.containing(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Account", "On My Devices")).firstMatch.exists { button("Account").tap(); button(school).tap() }
         save.tap()
-        until("Nora is a contact, with the number of her signature", 15) { server.contacts.contains { $0.contains("Winter") && $0.contains("nora@friends.test") && $0.contains("7654321") } }
+        until("Nela is a contact, with the number of her signature", 15) { server.contacts.contains { $0.contains("Sturm") && $0.contains("nela@friends.test") && $0.contains("7654399") } }
         until("nothing more is offered") { !add.exists }
-        XCTAssertFalse(server.contacts.contains { $0.contains("Winter") && $0.contains("1112223") }, "Mia's number is not Nora's")
+        XCTAssertFalse(server.contacts.contains { $0.contains("Sturm") && $0.contains("1112223") }, "Mia's number is not Nela's")
         picture("letter-people-done")
     }
 
@@ -648,6 +896,353 @@ final class MailUITests: XCTestCase {
         }
         see(text("Nora Winterberg"), "the changed card")
         picture("exchange-contact-changed")
+    }
+
+    /// 2026-12-30: the bar of kinds in the search goes with the finger, as the one at the bottom does.
+    func testTheKindsOfTheSearchScroll() throws {
+        try onlyOnThePhone()
+        tab("Search")
+        let field = app.searchFields.firstMatch
+        see(field, "the search field")
+        field.typeText("a")
+        let kinds = app.tabBars["search.kinds"].firstMatch
+        see(kinds, "the bar of kinds")
+        let last = kinds.buttons["Folders"].firstMatch, wide = app.frame.width
+        see(last, "the last kind")
+        picture("search-kinds")
+        XCTAssertGreaterThan(last.frame.midX, wide - 16, "it stands beyond the edge")
+        let from = kinds.buttons["Events"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<2 { from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: -220, dy: 0))); RunLoop.current.run(until: .now.addingTimeInterval(1)) }
+        picture("search-kinds-scrolled")
+        XCTAssertLessThan(last.frame.maxX, wide, "the finger has brought it in")
+        XCTAssertFalse(last.isSelected, "and has chosen nothing")
+        last.tap()
+        until("the folders are chosen") { last.isSelected }
+        picture("search-kinds-chosen")
+    }
+
+    /// 2026-12-30: a forwarded letter, a word of one's own above and the foreign one below, had no button to translate it.
+    func testAForwardedLetterCanBeTranslated() throws {
+        server.add(to: me, subject: "Fwd: Kursbeginn", from: ("Clara Vogt", "vogt@school.test"), text: "Hi, please have a look at the letter below and tell me what you think about it, I am not sure what to answer.\n\n---------- Forwarded message ---------\nFrom: Schule <info@schule.test>\nSubject: Kursbeginn\n\nSehr geehrte Damen und Herren, der Kurs beginnt am Dienstag in Raum 204. Bitte bringen Sie eine warme Decke mit.", minutesAgo: 1)
+        server.add(to: me, subject: "Plain English", from: ("Tom Lee", "tom@work.test"), text: "Hello, this letter is in the language of the reader and has the button too.", minutesAgo: 2)
+        app.terminate()
+        app.launch()
+        see(text("Kursbeginn"), "the forwarded letter", 20)
+        text("Kursbeginn").tap()
+        see(text("German"), "the language of the forwarded part"); picture("forwarded-translate")
+        app.navigationBars.buttons.firstMatch.tap()
+        text("Plain English").tap()
+        see(button("Translate"), "the button on a letter in one's own language"); picture("own-translate")
+    }
+
+    /// 2026-12-30: with the option on, a list and a long letter open where they were left; without it at their top.
+    func testAListAndALetterKeepTheirPlace() throws {
+        try onlyOnThePhone()
+        for n in 1...70 { server.add(to: me, subject: "Letter number \(n) of many", from: ("Tom Berger", "tom@friends.test"), text: (1...120).map { "Line \($0) of letter \(n)." }.joined(separator: "\n\n"), minutesAgo: 100 + Double(n)) }
+        app.terminate()
+        app.launchArguments += ["-mailKeepsScroll", "YES"]
+        app.launch()
+        see(text("Exam results"), "the inbox", 20)
+        let far = text("Letter number 40 of many")
+        for _ in 0..<12 where !(far.exists && far.isHittable) { app.swipeUp() }
+        RunLoop.current.run(until: .now.addingTimeInterval(2)); picture("place-list-left")
+        XCTAssertTrue(far.isHittable)
+        let was = far.frame.minY
+        app.terminate()
+        // What is remembered is written a moment later.
+        app.launchEnvironment["GM_UITEST_KEEP"] = "1"
+        app.launch()
+        until("the list is where it was", 20) { far.exists && far.isHittable }
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("place-list-back")
+        XCTAssertEqual(far.frame.minY, was, accuracy: 4, "to the point")
+        far.tap()
+        see(text("Line 1 of letter 40"), "the letter")
+        for _ in 0..<3 { app.swipeUp() }
+        RunLoop.current.run(until: .now.addingTimeInterval(2)); picture("place-letter-left")
+        app.navigationBars.buttons.firstMatch.tap()
+        see(far, "the list again")
+        far.tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(4)); picture("place-letter-back")
+        app.terminate()
+        app.launchArguments = app.launchArguments.filter { $0 != "-mailKeepsScroll" && $0 != "YES" }
+        app.launchArguments += ["-mailKeepsScroll", "NO", "-keptPlaces", "{}"]
+        app.launch()
+        until("without the option the list is at its top", 20) { self.text("Exam results").exists && self.text("Exam results").isHittable }
+    }
+
+    /// 2026-12-31: after a touch on a notice, and after the app was closed on a letter, the list was seen first and the letter
+    /// came over it. The marks say when each start was, for a film of the screen.
+    func testTheAppComesUpOnTheLetter() throws {
+        try onlyOnThePhone()
+        let marks = "/tmp/gryonixmail-uitest/marks.txt"
+        try? FileManager.default.createDirectory(atPath: "/tmp/gryonixmail-uitest", withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: marks)
+        var said = ""
+        func mark(_ what: String) { said += "\(what) \(Date.now.timeIntervalSince1970)\n"; try? said.write(toFile: marks, atomically: true, encoding: .utf8) }
+        func wait(_ s: Double) { RunLoop.current.run(until: .now.addingTimeInterval(s)) }
+        see(text("Exam results"), "the inbox", 20); text("Exam results").tap()
+        see(text("the results are out"), "its letter", 15); wait(1.5)
+        app.terminate(); wait(1)
+        for (k, v) in ["GM_UITEST_KEEP": "1", "GM_UITEST_KEEP_MAIL": "1", "GM_UITEST_USERS": ""] { app.launchEnvironment[k] = v }
+        mark("closed"); app.launch()
+        see(text("the results are out"), "the letter it was closed on", 15); wait(1)
+        app.navigationBars.buttons.firstMatch.tap(); see(text("Winter sale"), "the list"); wait(1.5)
+        app.terminate(); wait(1)
+        app.launchEnvironment["GM_UITEST_TAP"] = "Game night"
+        mark("notice"); app.launch()
+        see(text("game night is on Friday"), "the letter of the notice", 15); wait(1)
+        app.navigationBars.buttons.firstMatch.tap(); see(text("Winter sale"), "the list again"); wait(1.5)
+        app.terminate(); wait(1)
+        server.add(to: me, subject: "Brand new", from: ("Tom Berger", "tom@friends.test"), text: "This one was not on the phone.", minutesAgo: 0, unread: true)
+        app.launchEnvironment["GM_UITEST_TAP"] = "Brand new"
+        app.launch()
+        see(text("was not on the phone"), "the letter that had to be fetched", 20); wait(1)
+        app.navigationBars.buttons.firstMatch.tap(); see(text("Winter sale"), "the list under it"); wait(1.5)
+        app.terminate(); wait(1)
+        app.launchEnvironment["GM_UITEST_TAP"] = "Game night"
+        app.launchEnvironment["GM_UITEST_TAP_BACK"] = "1"
+        app.launch(); see(text("Winter sale"), "the list once more", 15); wait(1.5)
+        XCUIDevice.shared.press(.home); wait(2)
+        mark("back"); app.activate()
+        see(text("game night is on Friday"), "the letter over the list", 15); wait(1)
+        app.navigationBars.buttons.firstMatch.tap(); see(text("Winter sale"), "the way back leads to the list")
+    }
+
+    /// 2026-12-31: Handoff only started the app. What one start offers, the next one is given: a letter, a letter that is not
+    /// on the device yet, an event and a person.
+    /// Siri itself cannot be driven: her actions run inside the app on invented things, and the last one opens the search.
+    func testSiriActions() throws {
+        try onlyOnThePhone()
+        let file = "/tmp/gryonixmail-uitest/siri.txt"
+        try? FileManager.default.createDirectory(atPath: "/tmp/gryonixmail-uitest", withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: file)
+        app.terminate()
+        app.launchArguments += ["-gmFakePeople"]
+        app.launchEnvironment["GM_UITEST_SIRI"] = file
+        app.launch()
+        until("Siri's actions", 60) { FileManager.default.fileExists(atPath: file) }
+        let said = try String(contentsOfFile: file, encoding: .utf8)
+        print(said)
+        XCTAssertFalse(said.contains("BAD"), said)
+        until("the search with the words said") { app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Exam'")).firstMatch.exists }
+        for _ in 0..<4 where !text("Exam results").exists { app.swipeUp(velocity: .slow) }
+        see(text("Exam results"), "the letter found", 10); picture("siri-search")
+    }
+
+    func testHandoffOpensWhatWasOpen() throws {
+        try onlyOnThePhone()
+        func wait(_ s: Double) { RunLoop.current.run(until: .now.addingTimeInterval(s)) }
+        func start(_ how: String) { app.terminate(); app.launchEnvironment["GM_UITEST_HANDOFF"] = how; app.launch() }
+        func leaveAndReturn() { wait(1); XCUIDevice.shared.press(.home); wait(1.5); app.activate(); wait(1) }
+        func back() { app.navigationBars.buttons.firstMatch.tap(); wait(1) }
+        app.launchArguments += ["-gmFakeEvents", "-gmFakePeople", "-calendarPlace", "{ level = day; }", "-calendarDayStyle", "day"]
+        start("offer")
+        for (k, v) in ["GM_UITEST_KEEP": "1", "GM_UITEST_KEEP_MAIL": "1", "GM_UITEST_USERS": ""] { app.launchEnvironment[k] = v }
+        see(text("Exam results"), "the inbox", 20); text("Exam results").tap()
+        see(text("the results are out"), "its letter", 15)
+        leaveAndReturn(); back(); see(text("Winter sale"), "the list")
+        start("take")
+        see(text("the results are out"), "the letter handed over", 15); picture("handoff-letter"); wait(3)
+        back(); see(text("Winter sale"), "the list under it")
+        let id = server.add(to: me, subject: "Brand new", from: ("Tom Berger", "tom@friends.test"), text: "This one was not on the phone.", minutesAgo: 0, unread: true)
+        app.launchEnvironment["GM_UITEST_HANDOFF_MID"] = "<\(id)@demo.test>"
+        start("take")
+        see(text("was not on the phone"), "the letter that had to be fetched", 25); wait(3); back()
+        app.launchEnvironment["GM_UITEST_HANDOFF_MID"] = nil
+        let close = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Cancel", "Close"])).firstMatch
+        start("offer"); see(text("Winter sale"), "the list", 15); tab("Calendar"); wait(1.5)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Dentist'")).firstMatch.tap(); see(close, "the event")
+        leaveAndReturn(); close.tap(); wait(1); tab("Reminders")
+        start("take"); see(close, "the event handed over (the invented ones have an empty page)", 15); picture("handoff-event"); close.tap(); wait(1)
+        tab("Contacts"); wait(1); text("Peter Klein").tap(); wait(1.5)
+        leaveAndReturn(); back(); until("the people") { self.text("Peter Klein").isHittable }; tab("Reminders")
+        start("take"); wait(4); picture("handoff-person")
+        until("the person handed over", 10) { self.text("Peter Klein").exists && self.button("Edit").exists }
+    }
+
+    /// 2026-12-31: what is opened grows out of its place and goes back into it, with all movement on. Each page is really
+    /// there afterwards, and the list under it too.
+    func testPagesGrowOutOfTheirPlaces() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        app.launchEnvironment["GM_UITEST_MOTION"] = "1"
+        app.launchArguments += ["-gmFakeEvents", "-gmFakePeople", "-calendarPlace", "{ level = day; }", "-calendarDayStyle", "day"]
+        app.launch()
+        func wait(_ s: Double) { RunLoop.current.run(until: .now.addingTimeInterval(s)) }
+        see(text("Exam results"), "the inbox", 20); wait(1)
+        text("Exam results").tap()
+        see(text("the results are out"), "the letter", 15); wait(1); picture("grow-letter")
+        app.navigationBars.buttons.firstMatch.tap()
+        until("the list again") { self.text("Exam results").isHittable }; wait(0.6)
+        button("New Message").tap()
+        see(app.textFields.firstMatch, "the new letter", 15); wait(1); picture("grow-compose")
+        app.navigationBars.buttons.firstMatch.tap(); wait(1)
+        if button("Delete Draft").exists { button("Delete Draft").tap(); wait(1) }
+        until("the list after the new letter") { self.text("Exam results").isHittable }
+        // Held by a finger halfway and let go: the letter stays, with its own buttons. Then all the way back.
+        text("Exam results").tap(); wait(1.2)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4); wait(1); picture("grow-held")
+        see(text("the results are out"), "the letter stays")
+        button("Reply").tap(); see(app.textFields.firstMatch, "the answer", 15); wait(1); picture("grow-reply")
+        app.navigationBars.buttons.firstMatch.tap(); wait(1)
+        if button("Delete Draft").exists { button("Delete Draft").tap(); wait(1) }
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))); wait(1); picture("grow-back")
+        until("the list after the swipe") { self.text("Exam results").isHittable && self.app.tabBars.firstMatch.isHittable }
+    }
+
+    /// The same in the calendar, the reminders and the contacts.
+    func testSectionsGrowOutOfTheirPlaces() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        app.launchEnvironment["GM_UITEST_MOTION"] = "1"
+        app.launchArguments += ["-gmFakeEvents", "-gmFakePeople", "-calendarPlace", "{ level = day; }", "-calendarDayStyle", "day"]
+        app.launch()
+        func wait(_ s: Double) { RunLoop.current.run(until: .now.addingTimeInterval(s)) }
+        tab("Calendar"); wait(1.5); picture("grow-calendar")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Dentist'")).firstMatch.tap(); wait(1.5); picture("grow-event")
+        app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Cancel", "Close"])).firstMatch.tap(); wait(1.2)
+        button("New Event").tap(); wait(1)
+        app.buttons.matching(NSPredicate(format: "label == 'New Event'")).allElementsBoundByIndex.last { $0.isHittable }?.tap(); wait(1.5); picture("grow-new-event")
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Close"])).firstMatch.tap(); wait(1.2)
+        button("Calendars").tap(); wait(1.5); picture("grow-calendars")
+        app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Cancel", "Close"])).firstMatch.tap(); wait(1.2)
+        tab("Reminders"); wait(1)
+        text("Today").tap(); wait(1.5); picture("grow-reminders")
+        app.navigationBars.buttons.firstMatch.tap(); wait(1.2)
+        until("the lists again") { self.text("Today").isHittable }
+        tab("Contacts"); wait(1)
+        text("Peter Klein").tap(); wait(1.5); picture("grow-person")
+        app.navigationBars.buttons.firstMatch.tap(); wait(1)
+        until("the people again") { self.text("Peter Klein").isHittable }
+    }
+
+    /// 2026-12-30: one's own letter in another language, and back.
+    func testAnOwnLetterIsTranslatedAndTakenBack() throws {
+        app.terminate()
+        app.launchEnvironment["GM_FAKE_TRANSLATION"] = "1"
+        app.launch()
+        see(text("Exam results"), "the inbox", 20)
+        for _ in 0..<3 where !button("Reply").waitForExistence(timeout: 3) { text("Exam results").tap() }
+        button("Reply").tap()
+        if app.buttons["Reply"].waitForExistence(timeout: 2), !app.textViews.firstMatch.exists { app.buttons["Reply"].firstMatch.tap() }
+        let field = app.textViews.firstMatch
+        see(field, "the composer")
+        field.tap()
+        field.typeText("I will come on Tuesday and bring the papers with me.")
+        app.buttons["Translate Letter"].firstMatch.tap()
+        let done = app.descendants(matching: .any)["ownTranslation.text"].firstMatch
+        until("the translation") { (done.value as? String ?? "").contains("] I will come") }; picture("own-letter-translated")
+        app.buttons["Use"].firstMatch.tap()
+        until("it stands in the letter") { (field.value as? String ?? "").contains("] I will come") }; picture("own-letter-inserted")
+        app.buttons["Use My Text Again"].firstMatch.tap()
+        until("the own words again") { !(field.value as? String ?? "").contains("] I will") && (field.value as? String ?? "").contains("I will come") }
+    }
+
+    /// 2026-12-30: everybody who sends newsletters on one page. Nothing leaves this computer: nobody is unsubscribed here.
+    func testNewslettersStandOnOnePage() throws {
+        try onlyOnThePhone()
+        func list(_ n: Int, _ from: String, oneClick: Bool) {
+            let raw = "From: \(from) <news@\(from.lowercased()).test>\r\nTo: \(me)\r\nSubject: \(from) news \(n)\r\nMessage-ID: <\(from)\(n)@x.test>\r\nList-Unsubscribe: <https://\(from.lowercased()).test/u>\r\n\(oneClick ? "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n" : "")Content-Type: text/plain\r\n\r\nHello."
+            server.add(to: me, subject: "\(from) news \(n)", from: (from, "news@\(from.lowercased()).test"), text: "Hello.", minutesAgo: Double(n), raw: Data(raw.utf8))
+        }
+        for n in 1...3 { list(n, "Bakery", oneClick: true) }
+        list(4, "Cinema", oneClick: true)
+        list(5, "Museum", oneClick: false)
+        app.terminate()
+        app.launch()
+        for name in ["Bakery news 1", "Cinema news 4", "Museum news 5"] { see(text(name), name, 20); text(name).tap(); see(text("Hello."), "the letter"); app.navigationBars.buttons.firstMatch.tap() }
+        tab("Settings")
+        let page = app.staticTexts["Newsletters"].firstMatch
+        for _ in 0..<4 where !(page.exists && page.isHittable) { app.swipeUp(velocity: .slow) }
+        page.tap()
+        see(text("news@bakery.test"), "the sender"); picture("newsletters")
+        see(text("news@museum.test"), "the one to leave by hand")
+        app.buttons["Select All"].firstMatch.tap()
+        see(app.descendants(matching: .any)["newsletters.leave"].firstMatch, "the way out of all")
+        app.descendants(matching: .any)["newsletters.leave"].firstMatch.tap()
+        see(text("Each sender"), "the question"); picture("newsletters-question")
+    }
+
+    /// 2026-12-30: a backup there and back, and what another app shared.
+    func testABackupAndWhatWasShared() throws {
+        let result = "/tmp/gryonixmail-uitest/backup.txt", box = NSTemporaryDirectory() + "parcels"
+        try? FileManager.default.createDirectory(atPath: "/tmp/gryonixmail-uitest", withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: result)
+        app.terminate()
+        app.launchEnvironment["GM_BACKUP_TEST"] = result
+        app.launch()
+        until("the backup is tried", 40) { FileManager.default.fileExists(atPath: result) }
+        XCTAssertEqual(try? String(contentsOfFile: result, encoding: .utf8), "ok")
+        app.terminate()
+        app.launchEnvironment["GM_BACKUP_TEST"] = nil
+        app.launchEnvironment["GM_SHARE_BOX"] = box
+        app.launchEnvironment["GM_SHARE_TEST"] = "letter"
+        app.launch()
+        until("a letter with the link", 20) { (self.app.textViews.firstMatch.value as? String ?? "").contains("example.com/page") }
+        see(text("list.txt"), "its file"); picture("shared-letter")
+        app.terminate()
+        app.launchEnvironment["GM_SHARE_TEST"] = "note"
+        app.launch()
+        until("a note with the link", 20) { self.app.textViews.allElementsBoundByIndex.contains { ($0.value as? String ?? "").contains("example.com/page") } }; picture("shared-note")
+    }
+
+    /// 2026-12-30: "Share" in Safari, on a page of this computer: a note lies there when the app is opened, a letter opens it at once.
+    func testAPageIsSharedFromSafari() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        func share(_ how: String) {
+            safari.launch()
+            safari.open(URL(string: server.url + "/shared-page")!)
+            RunLoop.current.run(until: .now.addingTimeInterval(3))
+            var by = safari.buttons["ShareButton"].firstMatch
+            if !by.waitForExistence(timeout: 3) {
+                let more = safari.buttons["MoreMenuButton"].firstMatch
+                if more.exists { more.tap() }
+                by = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Share'")).firstMatch
+            }
+            see(by, "Share"); by.tap()
+            let mine = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Mail' AND elementType == %d", XCUIElement.ElementType.cell.rawValue)).allElementsBoundByIndex
+            picture("share-sheet-\(how)")
+            let ours = mine.last ?? safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Mail'")).firstMatch
+            see(ours, "the app in the share sheet"); ours.tap()
+            let choice = safari.descendants(matching: .any)["share." + how].firstMatch
+            see(choice, "what it becomes"); picture("share-page"); choice.tap()
+        }
+        share("note")
+        // "Note Saved" stands for a second only.
+        RunLoop.current.run(until: .now.addingTimeInterval(3))
+        app.launch()
+        until("the note with the page", 20) { self.app.textViews.allElementsBoundByIndex.contains { ($0.value as? String ?? "").contains("shared-page") } }; picture("share-note-there")
+        app.terminate()
+        share("letter")
+        RunLoop.current.run(until: .now.addingTimeInterval(4)); picture("share-letter-after")
+        print("UITEST opened by the extension:", app.state == .runningForeground)
+        app.launch()
+        until("a letter with the page", 20) { (self.app.textViews.firstMatch.value as? String ?? "").contains("shared-page") }
+    }
+
+    /// 2026-12-30: who translates is chosen, and Google only after a yes.
+    func testTheTranslatorIsChosen() throws {
+        try onlyOnThePhone()
+        tab("Settings")
+        for _ in 0..<5 where !text("AI and Translation").isHittable { app.swipeUp(velocity: .slow) }
+        text("AI and Translation").tap()
+        let by = app.descendants(matching: .any)["ai.translator"].firstMatch
+        see(by, "who translates")
+        by.tap()
+        let google = app.buttons["Google Translate"].firstMatch
+        guard google.waitForExistence(timeout: 3) else { throw XCTSkip("Google is only in the open edition") }
+        google.tap()
+        see(app.alerts.firstMatch, "the question")
+        picture("translator-question")
+        app.alerts.buttons["Send"].firstMatch.tap()
+        until("Google is chosen") { by.label.contains("Google") || (by.value as? String ?? "").contains("Google") }
+        picture("translator-chosen")
+        app.descendants(matching: .any)["ai.languages"].firstMatch.tap()
+        see(app.navigationBars["Downloaded Languages"].firstMatch, "the languages")
+        picture("translator-languages")
     }
 
     /// 2026-12-26: the day knows whose birthday it is and which note is used on such days.
@@ -693,7 +1288,7 @@ final class MailUITests: XCTestCase {
         see(button("Automatic Copy"), "the menu")
         picture("contacts-menu")
         button("Automatic Copy").tap()
-        let to = app.switches["contacts.copy.\(school)"].firstMatch
+        let to = app.switches["copy.to.\(school)"].firstMatch
         see(to, "the mailbox to copy into")
         (to.switches.firstMatch.exists ? to.switches.firstMatch : to).tap()
         until("everybody is there, and Anna once", 30) { server.contacts.count == 7 }
@@ -706,6 +1301,14 @@ final class MailUITests: XCTestCase {
         XCTAssertEqual(server.contacts.count, 8, "John is changed and not written a second time")
         see(text("8 of 8"), "it says so")
         try? FileManager.default.removeItem(atPath: sign)
+        // The copy did not switch the contacts of the mailbox on; a file goes only where they are.
+        again()
+        openSchoolSettings()
+        let uses = app.switches["mailbox.use.contacts"].firstMatch
+        for _ in 0..<4 where !(uses.exists && uses.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertFalse(isOn(uses), "the section is the person's own choice")
+        (uses.switches.firstMatch.exists ? uses.switches.firstMatch : uses).tap()
+        until("the contacts of the mailbox are on", 10) { isOn(uses) }
         let written = server.cardVersions
         let file = "/tmp/gryonixmail-uitest/new.vcf"
         try "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lind;Eva;;;\r\nFN:Eva Lind\r\nTEL;TYPE=CELL:+43 660 7654321\r\nNOTE:from a file\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:Bell;Kate;;;\r\nFN:Kate Bell\r\nEMAIL:kate-bell@example.com\r\nEND:VCARD\r\n"
@@ -731,7 +1334,7 @@ final class MailUITests: XCTestCase {
         try onlyOnThePhone()
         see(text("Timetable"), "the inbox", 20)
         tab("Contacts")
-        let names = ["My Day", "Mail", "Mailboxes", "Calendar", "Reminders", "Notes", "Contacts"]
+        let names = ["My Day", "Mail", "Mailboxes", "Calendar", "Reminders", "Notes", "Contacts", "Settings"]
         let search = app.tabBars.buttons["Search"].firstMatch
         var wrong: [String] = []
         func look(_ when: String) {
@@ -741,7 +1344,7 @@ final class MailUITests: XCTestCase {
             // Those scrolled out of sight are cut off at the strip's end.
             let all = names.map { app.tabBars.buttons[$0].firstMatch.frame }.filter { $0.width > 1 && $0.maxX > 0 && $0.minX < window.maxX }
             let fine = zip(all, all.dropFirst()).allSatisfy { $0.midX + 40 < $1.midX } && all.count > 2 && window.contains(round) && round.maxX > window.maxX - 140
-                && all.last!.maxX <= round.minX && all.last!.maxX > round.minX - 90 && abs(all.last!.midY - round.midY) < 6
+                && all.last!.midX <= round.minX && all.last!.maxX > round.minX - 90 && abs(all.last!.midY - round.midY) < 6
             if !fine { wrong.append("\(when): \(all.map { "\(Int($0.minX))–\(Int($0.maxX)) y\(Int($0.midY))" }) round \(round)") }
         }
         look("upright")
@@ -873,7 +1476,8 @@ final class MailUITests: XCTestCase {
             for _ in 0..<3 where !done.waitForExistence(timeout: 4) { app.swipeUp() }
             see(done, said)
         }
-        text("Notes").firstMatch.tap()
+        // The section and its page are called the same.
+        app.collectionViews.staticTexts["Notes"].firstMatch.tap()
         bring("Notes imported: 2")
         picture("notes-import")
         app.buttons["Close"].firstMatch.tap()
@@ -905,7 +1509,7 @@ final class MailUITests: XCTestCase {
         let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reminders'"))
         let before = list.count
         app.buttons["Edit"].firstMatch.tap()
-        see(app.switches["On This Device"].firstMatch, "the switch of the device's lists")
+        see(app.switches["On My Devices"].firstMatch, "the switch of the device's lists")
         picture("reminders-edit")
         let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reminders'")).firstMatch
         see(row, "the list")
@@ -963,6 +1567,52 @@ final class MailUITests: XCTestCase {
         app.launch()
     }
 
+    /// Every section opens where it was left, after another one and after the app was closed; one that is told not to, at its beginning.
+    func testEverySectionOpensWhereItWasLeft() throws {
+        try onlyOnThePhone()
+        see(text("Exam results"), "the inbox", 20)
+        tab("Mailboxes")
+        see(mailbox("All Sent"), "All Sent"); mailbox("All Sent").tap()
+        see(text("Homework from school"), "the list of sent letters", 15); text("Homework from school").tap()
+        see(text("Here it is"), "the letter of the mailboxes", 15)
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("left-1")
+        // Closed on that very letter.
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(text("Here it is"), "the same letter after the start", 20); picture("left-2")
+        app.navigationBars.buttons.firstMatch.tap()
+        see(text("Homework from school"), "under it the list it was opened from"); picture("left-3")
+        app.navigationBars.buttons.firstMatch.tap()
+        see(mailbox("All Sent"), "and under that the mailboxes")
+        tab("Notes")
+        see(app.buttons["note.new"].firstMatch, "the notes"); app.buttons["note.new"].firstMatch.tap()
+        let page = app.textViews["note.text"].firstMatch
+        see(page, "the new note"); focus(page)
+        page.typeText("Packing" + String(repeating: "\nline", count: 45) + "\nlast of all")
+        RunLoop.current.run(until: .now.addingTimeInterval(2)); picture("left-5")
+        XCUIDevice.shared.press(.home); RunLoop.current.run(until: .now.addingTimeInterval(1))
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(page, "the same note after the start", 20)
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("left-6")
+        // The settings, and there Mail is told to begin anew.
+        tab("Settings")
+        for _ in 0..<5 where !text("Section Order").isHittable { app.swipeUp(velocity: .slow) }
+        text("Section Order").tap()
+        for _ in 0..<5 where !text("Open Where You Left Off").isHittable { app.swipeUp(velocity: .slow) }
+        see(text("Open Where You Left Off"), "the switches"); app.swipeUp(); picture("left-7")
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(text("Open Where You Left Off"), "the page of the settings after the start", 20); picture("left-8")
+        app.terminate()
+        app.launchArguments += ["-keepsPlace.inbox", "NO", "-lastTab", "inbox"]
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(text("Exam results"), "the inbox", 20); text("Exam results").tap()
+        see(text("the results are out"), "its letter", 15); RunLoop.current.run(until: .now.addingTimeInterval(1))
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(text("Winter sale"), "Mail at its beginning", 20)
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("left-9")
+        XCTAssertTrue(text("Winter sale").isHittable, "no letter lies over the list")
+    }
+
     /// 2026-12-24: the link to the letter an event was made from asked to install Apple's Mail.
     func testAnEventOpensItsLetterHere() {
         let old = server.add(to: school, box: "archive", subject: "Your appointment", from: ("Dr. Hahn", "praxis@hahn.test"),
@@ -1013,7 +1663,7 @@ final class MailUITests: XCTestCase {
     func testLettersThatWaitForMyAnswer() {
         app.terminate()
         server.add(to: me, subject: "Tent for Sunday", from: ("Tom Berger", "tom@friends.test"), text: "Hi Ben,\nCan you bring the tent on Sunday?\nTom", minutesAgo: 30)
-        server.add(to: school, subject: "Elternabend", from: ("Lena Koch", "lena@parents.test"), text: "Liebe Eltern,\nbitte geben Sie mir bis Mittwoch Bescheid, ob Sie kommen.", minutesAgo: 60)
+        server.add(to: school, subject: "Elternabend", from: ("Lena Koch", "lena@parents.test"), text: "Liebe Anna,\nbitte gib mir bis Mittwoch Bescheid, ob du kommst.", minutesAgo: 60)
         server.add(to: me, subject: "Lovely evening", from: ("Eva Wolf", "eva@friends.test"), text: "Thanks a lot, see you soon!", minutesAgo: 20)
         server.add(to: me, subject: "Your order", from: ("Shop", "noreply@shop.test"), text: "Do you like your order? Please rate it.", minutesAgo: 10)
         app.launch()
@@ -1320,9 +1970,10 @@ final class MailUITests: XCTestCase {
         XCTAssertTrue(all.contains("gm-called-off: Lachabend"), all)
         XCTAssertFalse(all.contains("failed"), all)
         // It opens where it was left.
+        picture("moved-start")
         tab("Mailboxes")
-        see(mailbox("Upcoming"), "the mailbox", 20)
-        mailbox("Upcoming").tap()
+        // The section opens where it was left: on this very page.
+        if !text("Nussknacker mit Oma").waitForExistence(timeout: 5) { mailbox("Upcoming").tap() }
         see(text("Nussknacker mit Oma"), "the ballet under the name the calendar has", 20)
         see(text("18:00–20:30"), "its new hour, as long as before")
         see(button("Already in calendar"), "moved in the calendar too", 15)
@@ -1498,9 +2149,10 @@ final class MailUITests: XCTestCase {
         app.launch()
         see(text("Timetable"), "the inbox", 20)
         tab("Settings")
-        button("Transfer to Another Device").tap()
+        see(button("Sync"), "the page of the devices")
+        button("Sync").tap()
         let receive = button("Receive by QR code")
-        for _ in 0..<4 where !receive.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !(receive.exists && receive.isHittable) { app.swipeUp(velocity: .slow) }
         receive.tap()
         see(text("Scan this code"), "the code of the receiver", 15)
         RunLoop.current.run(until: .now.addingTimeInterval(1))
@@ -1791,6 +2443,61 @@ final class MailUITests: XCTestCase {
         XCTAssertTrue(summary.label.range(of: "Saturday|суббот", options: .regularExpression) != nil, summary.label)
     }
 
+    /// A code that was copied and a sign-in link that was opened take their letters to the bin once these are left; and the categories on a panel.
+    func testAUsedCodeGoesAndTheCategoriesStandOnAPanel() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        server.add(to: me, subject: "Your verification code", from: ("Example", "noreply@example.test"), text: "Use 482913 to sign in. It expires in 10 minutes.", minutesAgo: 1)
+        for n in 1...12 { server.add(to: me, subject: "Old news \(n)", from: ("Tom Berger", "tom@friends.test"), text: "Nothing new.", minutesAgo: 2000 + Double(n)) }
+        app.launchArguments += ["-usedCodes", "trash", "-categoriesOnPanel", "YES"]
+        app.launch()
+        see(text("Exam results"), "the inbox", 20)
+        picture("categories-panel")
+        XCTAssertTrue(button("All Mail").isHittable, "the chosen one is in sight")
+        button("General").tap()
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        picture("categories-panel-chosen")
+        for kind in ["Transactions", "Updates", "Promotions", "All Mail"] { XCTAssertTrue(button(kind).isHittable, "\(kind) is in sight without scrolling") }
+        button("All Mail").tap()
+        // Left without being used: it stays.
+        openLetter("Your verification code")
+        let copy = app.buttons["letter.code"].firstMatch
+        see(copy, "the code of the letter", 15)
+        picture("letter-code")
+        app.navigationBars.buttons.firstMatch.tap()
+        openLetter("Your verification code")
+        see(copy, "the code again", 15)
+        copy.tap()
+        see(button("Copied"), "that it was copied")
+        app.navigationBars.buttons.firstMatch.tap()
+        see(text("Exam results"), "the inbox")
+        until("the letter has gone", 10) { !text("Your verification code").exists }
+        picture("letter-code-gone")
+        // The Mail tab is the list, also after a start with a letter open.
+        openLetter("Exam results")
+        see(text("the results are out"), "the letter", 15)
+        XCUIDevice.shared.system.open(URL(string: "gryonixmail://day")!)
+        see(text("Waiting for Your Answer"), "the day", 15)
+        tab("Mail")
+        see(text("Timetable"), "the list", 10)
+        RunLoop.current.run(until: .now.addingTimeInterval(1.5))
+        XCTAssertTrue(app.tabBars.firstMatch.isHittable, "no letter lies over the list")
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        picture("header-blurred")
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("header-blurred-dark")
+        // The header is one piece: without the blur nothing of it is blurred.
+        app.terminate()
+        app.launchArguments += ["-headerBlurred", "NO"]
+        again(["GM_UITEST_USERS": "", "GM_UITEST_KEEP_MAIL": "1"])
+        see(text("Timetable"), "the list", 20)
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("header-bare-dark")
+        XCUIDevice.shared.appearance = .light
+        RunLoop.current.run(until: .now.addingTimeInterval(1)); picture("header-bare")
+    }
+
     /// 2026-12-24: a reminder ticked in the calendar was gone from it.
     func testADoneReminderStaysInTheCalendar() {
         see(text("Timetable"), "the inbox", 20)
@@ -1806,6 +2513,12 @@ final class MailUITests: XCTestCase {
             // Early in the day it stands under the buttons at the bottom.
             for _ in 0..<3 where row.firstMatch.frame.maxY > app.frame.height * 0.8 {
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+                RunLoop.current.run(until: .now.addingTimeInterval(1))
+            }
+            // Late in the day a morning stands above the hours that are shown.
+            for _ in 0..<4 where row.firstMatch.frame.minY < app.frame.height * 0.3 {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                 from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
                 RunLoop.current.run(until: .now.addingTimeInterval(1))
             }
@@ -1972,7 +2685,7 @@ final class MailUITests: XCTestCase {
         question.buttons["Cancel"].tap()
         send()
         see(question, "the question again")
-        question.buttons["Attach file"].tap()
+        question.buttons["Attach File"].tap()
         see(app.navigationBars.buttons["Cancel"].firstMatch, "the choice of a file")
         until("the system's files are there", 20) { app.buttons["Recents"].exists || app.staticTexts["Recents"].exists || app.cells["Recents"].exists }
         RunLoop.current.run(until: .now.addingTimeInterval(1.5))
@@ -2124,6 +2837,25 @@ final class MailUITests: XCTestCase {
         until("the app is back") { app.state == .runningForeground }
         see(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS 'The new timetable'")).firstMatch, "the letter", 15)
         picture("spotlight-letter")
+    }
+
+    /// 2026-12-30: "Recurring event" stood at the top of the screen, far from the event it was asked about.
+    func testTheQuestionStandsAtTheRepeatedEvent() throws {
+        try onlyOnThePhone()
+        app.terminate()
+        app.launchArguments += ["-gmFakeEvents", "-gmFakeRepeating", "-calendarPlace", "{ level = day; }"]
+        app.launch()
+        see(text("Exam results"), "the inbox", 20)
+        tab("Calendar")
+        let event = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Made up weekly")).firstMatch
+        see(event, "the event")
+        event.press(forDuration: 1)
+        let delete = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
+        see(delete, "the menu"); delete.tap()
+        let only = app.buttons["Only this event"].firstMatch
+        see(only, "the question"); picture("repeated-question")
+        let gap = max(event.frame.minY - only.frame.maxY, only.frame.minY - event.frame.maxY)
+        XCTAssertLessThan(gap, 160, "at the event")
     }
 
     /// 2026-12-24: the calendar moved in jerks. The numbers are in the log (`FrameMonitor`), the way in a film.

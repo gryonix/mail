@@ -39,6 +39,8 @@ pub struct ApnsConfig {
 pub struct Apns {
     cfg: Option<ApnsConfig>,
     http: reqwest::Client,
+    /// For bells, whose address a stranger gives: never into the relay's own network, and no redirects.
+    bells: reqwest::Client,
     jwt: Mutex<Option<(String, Instant)>>,
 }
 
@@ -74,7 +76,12 @@ impl Apns {
             .timeout(Duration::from_secs(20))
             .build()
             .expect("http client");
-        Self { cfg, http, jwt: Mutex::new(None) }
+        let bells = gryonixmailcore::netpolicy::guard(reqwest::Client::builder())
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("http client");
+        Self { cfg, http, bells, jwt: Mutex::new(None) }
     }
 
     pub fn is_configured(&self) -> bool {
@@ -116,7 +123,7 @@ impl Apns {
     /// Rings the bell of the app's maker, for an app whose Apple key this relay does not hold. The bell
     /// gets what Apple would get, ciphertext or nothing, and adds the phone's address.
     async fn ring(&self, bell: &str, body: serde_json::Value) -> Outcome {
-        match self.http.post(bell).json(&body).send().await {
+        match self.bells.post(bell).json(&body).send().await {
             Ok(r) if r.status().is_success() => Outcome::Sent,
             // 410: Apple no longer knows the phone. 404: the phone took the bell off, or let it run out.
             Ok(r) if matches!(r.status().as_u16(), 404 | 410) => Outcome::DeviceGone,
@@ -247,5 +254,31 @@ impl Apns {
                 Outcome::Failed(e.to_string())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Apple takes the token only if its signature fits the key: a made-up key goes the way the real one does,
+    /// from its PEM text to a signed token.
+    #[test]
+    fn the_token_is_signed_with_the_key() {
+        use p256::ecdsa::signature::Verifier;
+        use p256::pkcs8::EncodePrivateKey;
+        let made_up = SigningKey::from_slice(&rand::random::<[u8; 32]>()).unwrap();
+        let pem = made_up.to_pkcs8_pem(Default::default()).unwrap();
+        let cfg = ApnsConfig {
+            key: SigningKey::from_pkcs8_pem(&pem).unwrap(),
+            key_id: "KEY".into(),
+            team_id: "TEAM".into(),
+            topic: "com.example.mail".into(),
+            url_override: None,
+        };
+        let token = Apns::new(None).token(&cfg);
+        let (input, sig) = token.rsplit_once('.').unwrap();
+        let sig = Signature::from_slice(&B64.decode(sig).unwrap()).unwrap();
+        made_up.verifying_key().verify(input.as_bytes(), &sig).unwrap();
     }
 }

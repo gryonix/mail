@@ -1,3 +1,4 @@
+import os
 import AppIntents
 import Foundation
 
@@ -7,22 +8,34 @@ import Foundation
 
 // MARK: - Reading the cache without the main actor
 
-/// What the properties of an entity are made of. They are read when Siri asks,
-/// from the same cache the screens use, and not copied when the entity is made.
+/// What the properties of an entity are made of, from the same cache the screens use. They are filled when the entity
+/// is made (iOS 18 knows no others), so accounts and folders are kept for a moment: a hundred letters ask for them once.
 enum MailData {
     static var engine: MailEngine { SharedEngine.instance }
 
+    private struct Known { var at = 0.0, accounts: [AccountConfig]?, labels: [String: String]?, boxes: [String: [MailboxInfo]] = [:] }
+    private static let known = OSAllocatedUnfairLock(initialState: Known())
+
+    /// Read once in two seconds.
+    private static func kept<T: Sendable>(_ place: WritableKeyPath<Known, T?> & Sendable, _ read: () -> T) -> T {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let there = known.withLock({ k in if now - k.at > 2 { k = Known(at: now) }; return k[keyPath: place] }) { return there }
+        let new = read()
+        known.withLock { $0[keyPath: place] = new }
+        return new
+    }
+
     static func account(_ id: String) -> AccountConfig? {
-        ((try? engine.accounts()) ?? []).first { $0.id == id }
+        kept(\.accounts) { (try? engine.accounts()) ?? [] }.first { $0.id == id }
     }
 
     static func accountName(_ id: String) -> String {
-        let label = ((try? engine.accountLabels()) ?? []).first { $0.accountId == id }?.label
+        let label = kept(\.labels) { Dictionary(((try? engine.accountLabels()) ?? []).map { ($0.accountId, $0.label) }) { a, _ in a } }[id]
         return label.flatMap { $0.isEmpty ? nil : $0 } ?? account(id)?.email ?? ""
     }
 
     static func box(account: String, name: String) -> MailboxInfo? {
-        ((try? engine.cachedMailboxes(accountId: account)) ?? []).first { $0.name == name }
+        kept(\.boxes[account]) { (try? engine.cachedMailboxes(accountId: account)) ?? [] }.first { $0.name == name }
     }
 
     static func header(_ id: String) -> MessageHeader? {
@@ -47,8 +60,14 @@ struct MailAccountEntity: AppEntity {
     static let defaultQuery = MailAccountQuery()
 
     var id: String
-    var emailAddress: String { MailData.account(id)?.email ?? "" }
-    var name: String { MailData.accountName(id) }
+    var emailAddress: String
+    var name: String
+
+    init(id: String) {
+        self.id = id
+        emailAddress = MailData.account(id)?.email ?? ""
+        name = MailData.accountName(id)
+    }
 
     var displayRepresentation: DisplayRepresentation {
         return DisplayRepresentation(title: "\(name)", subtitle: emailAddress == name ? nil : "\(emailAddress)")
@@ -76,8 +95,8 @@ struct MailFolderEntity: AppEntity {
     static let defaultQuery = MailFolderQuery()
 
     var id: String
-    var account: MailAccountEntity { MailAccountEntity(id: MailData.folder(id)?.account ?? "") }
-    var name: String { info?.displayName ?? "" }
+    var account: MailAccountEntity
+    var name: String
     /// The server's own name of the folder, which is what the engine is asked by.
     var boxName: String { MailData.folder(id)?.box ?? "" }
     var accountID: String { MailData.folder(id)?.account ?? "" }
@@ -88,7 +107,12 @@ struct MailFolderEntity: AppEntity {
         MailData.folder(id).flatMap { MailData.box(account: $0.account, name: $0.box) }
     }
 
-    init(id: String) { self.id = id }
+    init(id: String) {
+        self.id = id
+        let place = MailData.folder(id)
+        account = MailAccountEntity(id: place?.account ?? "")
+        name = place.flatMap { MailData.box(account: $0.account, name: $0.box) }?.displayName ?? ""
+    }
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)", subtitle: "\(account.name)")
@@ -132,53 +156,69 @@ enum MailKindEnum: String, AppEnum {
 // MARK: - Message
 
 @AppEntity(schema: .mail.message)
-struct MailMessageEntity: AppEntity {
+struct MailMessageEntity: AppEntity, IndexedEntity {
     static let defaultQuery = MailMessageQuery()
 
     var id: String
 
-    init(id: String) { self.id = id }
+    var account: MailAccountEntity
+    var mailbox: MailFolderEntity
+    var subject: String?
+    var sender: IntentPerson
+    var to: [IntentPerson]
+    var cc: [IntentPerson]
+    var bcc: [IntentPerson]
+    var body: String?
+    var attachments: [IntentFile]
+    var category: MailKindEnum?
+    var dateReceived: Date
+    var dateSent: Date
+    var isJunk: Bool
+    var isRead: Bool
+    var isFlagged: Bool
+    var hasAttachments: Bool
+
+    init(id: String) { self.init(id: id, MailData.header(id)) }
 
     init(_ header: MessageHeader) {
-        id = MessageRef(account: header.accountId, mailbox: header.mailbox, uid: header.uid).id
+        self.init(id: MessageRef(account: header.accountId, mailbox: header.mailbox, uid: header.uid).id, header)
     }
 
-    private var header: MessageHeader? { MailData.header(id) }
+    private init(id: String, _ header: MessageHeader?) {
+        // The plain ones first: the macro makes the others go through `self`.
+        self.id = id
+        who = header.map(IntentSupport.sender(of:)) ?? ""
+        isKnown = header != nil
+        hasAttachments = header?.hasAttachments ?? false
+        let ref = MessageRef(id: id), arrived = header.map { Date(timeIntervalSince1970: TimeInterval($0.dateUnix)) } ?? .distantPast
+        let folder = MailFolderEntity(id: MailData.folderID(ref?.account ?? "", ref?.mailbox ?? ""))
+        account = folder.account
+        mailbox = folder
+        subject = header?.subject
+        sender = header.flatMap { h in IntentSupport.people(from: h.fromName.isEmpty ? h.fromAddr : "\(h.fromName) <\(h.fromAddr)>").first }
+            ?? IntentPerson(identifier: .unknown, name: .unknown, handle: nil)
+        to = IntentSupport.people(from: header?.toAddrs ?? "")
+        cc = IntentSupport.people(from: header?.ccAddrs ?? "")
+        bcc = []
+        body = header.flatMap { $0.preview.isEmpty ? nil : $0.preview }
+        attachments = []
+        category = nil
+        dateReceived = arrived
+        dateSent = arrived
+        isJunk = ref.flatMap { MailData.box(account: $0.account, name: $0.mailbox) }?.role == .junk
+        isRead = header?.seen ?? false
+        isFlagged = header?.flagged ?? false
+    }
 
-    var account: MailAccountEntity { MailAccountEntity(id: MessageRef(id: id)?.account ?? "") }
-    var mailbox: MailFolderEntity {
-        let ref = MessageRef(id: id)
-        return MailFolderEntity(id: MailData.folderID(ref?.account ?? "", ref?.mailbox ?? ""))
-    }
-    var subject: String? { header?.subject }
-    var sender: IntentPerson {
-        let unknown = IntentPerson(identifier: .unknown, name: .unknown, handle: nil)
-        guard let header else { return unknown }
-        return IntentSupport.people(from: header.fromName.isEmpty ? header.fromAddr : "\(header.fromName) <\(header.fromAddr)>").first ?? unknown
-    }
-    var to: [IntentPerson] { IntentSupport.people(from: header?.toAddrs ?? "") }
-    var cc: [IntentPerson] { IntentSupport.people(from: header?.ccAddrs ?? "") }
-    var bcc: [IntentPerson] { [] }
-    var body: String? { header.flatMap { $0.preview.isEmpty ? nil : $0.preview } }
-    var attachments: [IntentFile] { [] }
-    var category: MailKindEnum? { nil }
-    var dateReceived: Date { header.map { Date(timeIntervalSince1970: TimeInterval($0.dateUnix)) } ?? .distantPast }
-    var dateSent: Date { dateReceived }
-    var isJunk: Bool {
-        guard let ref = MessageRef(id: id) else { return false }
-        return MailData.box(account: ref.account, name: ref.mailbox)?.role == .junk
-    }
-    var isRead: Bool { header?.seen ?? false }
-    var isFlagged: Bool { header?.flagged ?? false }
-    var hasAttachments: Bool { header?.hasAttachments ?? false }
+    private var who: String
+    private var isKnown: Bool
 
     var displayRepresentation: DisplayRepresentation {
-        let header = header
-        let subject = header?.subject ?? ""
+        let subject = subject ?? ""
         return DisplayRepresentation(
             title: "\(subject.isEmpty ? String(localized: "Без темы") : subject)",
-            subtitle: "\(header.map(IntentSupport.sender(of:)) ?? "")",
-            image: .init(systemName: (header?.seen ?? true) ? "envelope.open" : "envelope.badge"))
+            subtitle: "\(who)",
+            image: .init(systemName: (isRead || !isKnown) ? "envelope.open" : "envelope.badge"))
     }
 }
 

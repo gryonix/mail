@@ -166,7 +166,7 @@ struct ImportPlacePage: View {
             .formStyle(.grouped)
             .navigationTitle(title.map { "Куда: \($0)" } ?? "Куда все отмеченные")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
         }
         .onAppear {
             accounts = ImportPlace.accounts(todos: todos)

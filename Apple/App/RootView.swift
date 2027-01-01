@@ -10,14 +10,16 @@ struct RootView: View {
 
         Group {
             #if os(iOS)
-            TabsRoot()
+            TabsRoot().modifier(ArrivingLetter())
             #else
             DesktopRoot()
             #endif
         }
         .sheet(item: $store.composing) { request in
             ComposeSheet(draft: request.message, original: request.original, restored: request.restored, wait: request.wait)
+                .grown(Grow.button, inWindow: true)
         }
+        .modifier(GrowRoom(window: true))
         .sheet(item: $store.transferring) { request in
             TransferSheet(messages: request.messages)
         }
@@ -142,6 +144,15 @@ private struct DesktopRoot: View {
             .onChange(of: hiddenRaw, initial: true) { _, _ in
                 let on = names(visitor: false)
                 if !on.contains(chosen.wrappedValue), let first = on.first { chosen.wrappedValue = first }
+            }
+            .onChange(of: section) { was, _ in
+                guard !KeptPlace.keeps(was) else { return }
+                Task {
+                    // Not while the pages are still moving.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard section != was else { return }
+                    if was == "mail" { MailStore.shared.startOver() } else { KeptPlace.shared.leave(was) }
+                }
             }
             // The calendar is read once, at the start, so opening its tab shows it at once.
             .task { await CalendarStore.shared.start() }
@@ -273,7 +284,7 @@ struct MailColumns: View {
                         Button { store.compose() } label: { Label("Новое письмо", systemImage: "square.and.pencil") }
                             .help("Новое письмо")
                     }
-                    ToolbarSpacer(.fixed)
+                    BarSpace(.fixed)
                 }
             }
             #endif
@@ -292,6 +303,7 @@ private struct TabsRoot: View {
     @State private var screen: Screen = {
         TabBarLayout.moveOld()
         let last = UserDefaults.standard.string(forKey: "lastTab").flatMap(Screen.init(rawValue:)) ?? (pad ? .mail : .inbox)
+        if let asked = arrival { return asked }
         let wanted = last == .search || pad && last == .inbox ? (pad ? .mail : .inbox) : last
         guard !TabBarLayout.shows(wanted.rawValue) else { return wanted }
         let first = TabBarLayout.order(UserDefaults.standard.string(forKey: TabBarLayout.orderKey) ?? "")
@@ -300,7 +312,16 @@ private struct TabsRoot: View {
     }()
     /// A section that is turned off, asked for by a notification, a widget or a link: it is in the bar until
     /// another one is chosen.
-    @State private var visiting: Screen?
+    @State private var visiting: Screen? = arrival.flatMap { TabBarLayout.shows($0.rawValue) ? nil : $0 }
+
+    /// The tab of what the app was opened for (`Arrival`), known before the first picture.
+    private static var arrival: Screen? {
+        let store = MailStore.shared
+        guard let asked = store.requestedTab.flatMap(Screen.init(rawValue:)) else { return nil }
+        // The Mail tab has this very list: the letter opens over it.
+        if asked == .mail, !pad, TabBarLayout.shows(Screen.inbox.rawValue), MailboxSidebar.Route(store.mailTabSelection) == MailboxSidebar.Route(store.selection) { return .inbox }
+        return asked
+    }
 
     @AppStorage(TabBarLayout.orderKey) private var tabOrder = ""
     @AppStorage(TabBarLayout.hiddenKey) private var tabHidden = ""
@@ -321,12 +342,39 @@ private struct TabsRoot: View {
     /// the same name shadows it inside this struct.
     private enum Screen: String, Hashable, CaseIterable { case day, inbox, mail, calendar, reminders, notes, contacts, settings, search }
     /// iPhone: the folder open in the Mailboxes tab.
-    @State private var mailPath: [MailboxSidebar.Route] = []
+    @State private var mailPath: [MailboxSidebar.Route] = {
+        if !pad, arrival == .mail { return [MailboxSidebar.Route(MailStore.shared.selection)] }
+        let kept = pad ? [] : KeptPlace.read(Screen.mail.rawValue, MailPlace.self)?.path ?? []
+        // A folder that is gone since, or its mailbox.
+        let store = MailStore.shared, stands = kept.allSatisfy { route in
+            route.account.map { id in store.accounts.contains { $0.id == id } && store.folders(of: id).contains { $0.name == route.mailbox } } ?? true
+        }
+        return stands ? kept : []
+    }()
     /// False while a list asked for from outside is being put into that tab: a letter pushed in the same moment
     /// left an empty page (2026-12-25). It opens as soon as the list stands.
     @State private var mailListStands = true
     /// The page open over "My Day": all that is coming up, the parcels, the letters that wait.
-    @State private var dayPage: ListScope?
+    @State private var dayPage: ListScope? = KeptPlace.read(Screen.day.rawValue, MailPlace.self)?.page
+
+    /// What is open in a tab that shows letters.
+    private struct MailPlace: Codable, Equatable {
+        var path: [MailboxSidebar.Route] = []
+        var page: ListScope?
+        var letter: LetterRef?
+    }
+    private static let lettered: [Screen] = [.day, .inbox, .mail]
+    /// A tab is getting its letter back: what is open meanwhile is not what the person left.
+    @State private var returning: Screen?
+    /// The tab was asked for from outside, with something of its own to show.
+    @State private var sent = false
+    /// Built for what the app was opened for: nothing is brought back.
+    @State private var arrived = false
+    /// The tab on screen and what is open in it.
+    private struct Rest: Equatable { let screen: Screen, place: MailPlace }
+    private var rest: Rest {
+        Rest(screen: screen, place: MailPlace(path: screen == .mail ? mailPath : [], page: screen == .day ? dayPage : nil, letter: store.selectedMessage.map(LetterRef.init)))
+    }
 
     /// The ordinary tabs, in order. Search is left out when it is the round
     /// button, and anything hidden is left out.
@@ -364,7 +412,7 @@ private struct TabsRoot: View {
     @AppStorage(SideBar.key) private var hasSideBar = false
     private var beyond: [Screen] {
         // The round search button is one of the five, and stays Apple's own below the bar.
-        hasSideBar && !Self.pad && order.count > inFront + 1 ? Array(order.dropFirst(inFront)) : []
+        (hasSideBar || !Newer.system) && !Self.pad && order.count > inFront + 1 ? Array(order.dropFirst(inFront)) : []
     }
     /// The last of them stays while one of the first sections is open.
     private var beyondShown: Screen { beyond.contains(screen) ? screen : beyondLast.flatMap { beyond.contains($0) ? $0 : nil } ?? beyond.first ?? .settings }
@@ -374,7 +422,9 @@ private struct TabsRoot: View {
         beyond.isEmpty ? order.filter { $0 != .settings || host == nil } : Array(order.prefix(inFront)) + [beyond[0]]
     }
 
-    @ViewBuilder private func page(_ which: Screen) -> some View {
+    private func page(_ which: Screen) -> some View { section(which).modifier(GrowRoom()).environment(\.sectionOfPage, which.rawValue) }
+
+    @ViewBuilder private func section(_ which: Screen) -> some View {
         switch which {
         case .day:
             NavigationStack { DayView(page: $dayPage) }
@@ -465,7 +515,8 @@ private struct TabsRoot: View {
         }
         // Tapping the search button opens search at once, keyboard up. When
         // search is dismissed the previous tab comes back.
-        .tabViewSearchActivation(Self.pad ? .automatic : .searchTabSelection)
+        .searchOpens(!Self.pad)
+        .modifier(OldTranslatorHost())
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { was, now in
             if Self.pad && was > 0 && was != now && screen != .mail { turnedAway = true }
         }
@@ -476,7 +527,28 @@ private struct TabsRoot: View {
             if id != nil { goTo(order.contains(.reminders) || !order.contains(.calendar) ? .reminders : .calendar) }
         }
         .tabBarLongPressMenu(store: store)
+        .task(id: rest) {
+            // Once it has settled: between two tabs the letter of one stands in the other for a moment.
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled, returning == nil, Self.lettered.contains(screen) { KeptPlace.write(screen.rawValue, rest.place) }
+        }
+        .onAppear {
+            // Already followed: this tab was the first one built.
+            guard store.requestedTab != nil else { return }
+            store.requestedTab = nil
+            arrived = true
+            UserDefaults.standard.set(screen.rawValue, forKey: "lastTab")
+        }
+        .task {
+            guard Self.lettered.contains(screen), !arrived, store.requestedTab == nil, store.pendingNotification == nil else { return }
+            // In place since the first picture; a list that was still being built may have let go of it.
+            if store.selectedMessage != nil { try? await Task.sleep(for: .milliseconds(200)) }
+            if store.selectedMessage == nil, store.requestedTab == nil { bringBack(screen) }
+        }
         .onChange(of: screen) { was, now in
+            let asked = sent
+            sent = false
+            if !KeptPlace.keeps(was.rawValue) { startOver(was) }
             Haptics.play(.selection)
             if now == .search { fromSettings = was == .settings }
             if let guest = visiting, guest != now {
@@ -490,8 +562,10 @@ private struct TabsRoot: View {
             if now == .mail && turnedAway { turnedAway = false; columnsBuilt += 1 }
             // Its own list again; a letter asked for elsewhere is in it (`openList`).
             if now == .inbox { store.show(store.mailTabSelection) }
-            // The app opens where the person last read or wrote, not in its settings.
-            if now != .search && now != .settings && now != visiting { UserDefaults.standard.set(now.rawValue, forKey: "lastTab") }
+            // The Mail tab is the list, never a letter left there; the others open where they were left.
+            if now == .inbox, !asked { store.selectedMessage = nil } else if Self.lettered.contains(now), !asked { bringBack(now) }
+            // Hidden sections and the search are visits; the settings only where they are told to stay.
+            if now != .search && (now != .settings || KeptPlace.keeps("settings")) && now != visiting { UserDefaults.standard.set(now.rawValue, forKey: "lastTab") }
             guard now == .search else { return }
             // Belt and braces: ask for the keyboard ourselves once the field exists.
             Task {
@@ -518,10 +592,53 @@ private struct TabsRoot: View {
             goTo(target)
         }
         .onChange(of: screen, initial: true) { if beyond.contains(screen) { beyondLast = screen } }
+        // The settings stand over the section that carries them.
+        .onChange(of: screen == .settings ? host ?? screen : screen, initial: true) { _, now in store.shownTab = now.rawValue }
         // A hidden or moved tab must not stay selected.
         .onChange(of: order) { _, tabs in
             if screen != .search || !searchIsRound, !tabs.contains(screen), let first = tabs.first {
                 screen = first
+            }
+        }
+    }
+
+    /// The letter that was open in this tab, over the list it was opened from.
+    private func bringBack(_ tab: Screen) {
+        let ref = KeptPlace.read(tab.rawValue, MailPlace.self)?.letter
+        if let ref, ref.isOf(store.selectedMessage) { return }
+        store.selectedMessage = nil
+        guard let ref, let letter = store.letter(ref) else { return }
+        returning = tab
+        Task {
+            defer { if returning == tab { returning = nil } }
+            // The list first: another list put in place lets go of the letter over it.
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard screen == tab, returning == tab else { return }
+                switch tab {
+                case .mail where !Self.pad:
+                    guard let route = mailPath.last else { return }
+                    if route.scope?.hasOwnScreen != true, MailboxSidebar.Route(store.selection) != route { continue }
+                case .day: if let page = dayPage, !page.hasOwnScreen, store.scope != page { continue }
+                default: break
+                }
+                break
+            }
+            guard store.selectedMessage == nil else { return }
+            withTransaction(\.disablesAnimations, true) { store.selectedMessage = letter }
+        }
+    }
+
+    /// A section that keeps no place was left: it goes back to its beginning, out of sight.
+    private func startOver(_ tab: Screen) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard screen != tab else { return }
+            switch tab {
+            case .day: dayPage = nil
+            case .mail: mailPath = []; if Self.pad { store.startOver() }
+            case .inbox, .search: break
+            default: KeptPlace.shared.leave(tab.rawValue)
             }
         }
     }
@@ -552,6 +669,7 @@ private struct TabsRoot: View {
     private func goTo(_ target: Screen) {
         guard target != screen else { return }
         if target != .search && !order.contains(target) { visiting = target }
+        sent = true
         if store.isArriving {
             store.tabSetArriving = true
             Task {
@@ -568,17 +686,18 @@ private struct TabsRoot: View {
     private var roundSearch: some TabContent<Screen> {
         if #available(iOS 27, *) {
             Tab("Поиск", systemImage: "magnifyingglass", value: Screen.search, role: .prominent) {
-                searchStack
+                searchStack.environment(\.sectionOfPage, Screen.search.rawValue)
             }
         } else {
             Tab(value: Screen.search, role: .search) {
-                searchStack
+                searchStack.environment(\.sectionOfPage, Screen.search.rawValue)
             }
         }
     }
 
     private var searchStack: some View {
         GlobalSearch(focused: $searchFocused)
+            .modifier(GrowRoom())
             .environment(\.listOwnsDetail, screen == .search)
     }
 }
@@ -699,6 +818,8 @@ private struct SettingsGuest: ViewModifier {
 extension EnvironmentValues {
     /// The tabs stand along the top (a wide iPad window).
     @Entry var tabsOnTop = false
+    /// The section a page stands in (`TabBarAway`).
+    @Entry var sectionOfPage = ""
 }
 
 /// A page with buttons of its own where the tab bar was. The bar for set-aside letters stays away
@@ -710,6 +831,7 @@ extension EnvironmentValues {
 struct TabBarAway: ViewModifier {
     var on = true
     @Environment(\.tabsOnTop) private var tabsOnTop
+    @Environment(\.sectionOfPage) private var section
     @Environment(MailStore.self) private var store
     @State private var id = UUID()
     @State private var here = false
@@ -726,7 +848,7 @@ struct TabBarAway: ViewModifier {
     private func note() {
         if let at = store.tabPages.firstIndex(where: { $0.id == id }), store.tabPages[at].away == away, at == store.tabPages.count - 1 { return }
         store.tabPages.removeAll { $0.id == id }
-        store.tabPages.append((id, away))
+        store.tabPages.append((id, section, away))
     }
 }
 
@@ -738,7 +860,11 @@ private struct TabBarKeeper: ViewModifier {
         content.task(id: store.tabBarIsAway) {
             for _ in 0..<40 {
                 if let tabs = MenuInstaller.tabBar()?.delegate as? UITabBarController {
-                    if tabs.isTabBarHidden != store.tabBarIsAway { tabs.setTabBarHidden(store.tabBarIsAway, animated: !store.isArriving) }
+                    // Under a page that grows over it the bar needs no movement of its own: that cost a third more
+                    // of the time in which nothing moved (simulator, 2026-12-31: 131 ms, 97 without). It comes back
+                    // with one: the page still lies there then, and the bar sprang up on top of it.
+                    let covered = store.tabBarIsAway && Grow.covers
+                    if tabs.isTabBarHidden != store.tabBarIsAway { tabs.setTabBarHidden(store.tabBarIsAway, animated: !covered && !store.isArriving) }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(50))

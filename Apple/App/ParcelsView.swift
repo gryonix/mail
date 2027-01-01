@@ -82,7 +82,7 @@ struct ParcelsView: View {
     private func row(_ i: ParcelItem) -> some View {
         HStack(spacing: 12) {
             #if os(iOS)
-            Button { show(i) } label: { ParcelFace(item: i) }.buttonStyle(.plain)
+            Button { show(i) } label: { ParcelFace(item: i).grows(Grow.letter(i.letter)) }.buttonStyle(.plain)
             #else
             ParcelFace(item: i)
             #endif

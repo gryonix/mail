@@ -5,6 +5,7 @@ import NaturalLanguage
 import FoundationModels
 
 /// The answer the on-device model fills in: it can give nothing else.
+@available(iOS 26.0, *)
 @Generable
 struct SpokenNote {
     @Generable
@@ -125,7 +126,7 @@ enum SpokenEvent {
 
     private static func parts(of text: String) async -> [Part] {
         #if canImport(FoundationModels)
-        guard AIAssistant.isReady else { return [] }
+        guard #available(iOS 26.0, *), AIAssistant.isReady else { return [] }
         let tongue = (TranslateTarget.detect(text) ?? NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue)
             .flatMap { Locale(identifier: "en").localizedString(forLanguageCode: $0) } ?? "the language of the note"
         let session = LanguageModelSession(model: LocalTranslator.mailModel, instructions: """
@@ -393,7 +394,7 @@ enum SpokenEvent {
             request.addressFilter = MKAddressFilter(including: .locality)
             if let here = near() { request.region = here }
             guard let hit = try? await MKLocalSearch(request: request).start().mapItems.first else { continue }
-            return City(name: hit.addressRepresentations?.cityName ?? hit.name ?? name, spot: hit.location)
+            return City(name: hit.town ?? hit.name ?? name, spot: hit.spot)
         }
         return nil
     }
@@ -418,7 +419,7 @@ enum SpokenEvent {
             // Streets of one name are many: the ones nearby first. Beyond that nothing is guessed.
             for region in center == nil ? [nil] : [around(8000), around(60_000)] {
                 let hits = await search(query, region: region, cinema: film)
-                let exact = numbered ? hits.filter { streets(name, $0.address?.fullAddress ?? "") } : []
+                let exact = numbered ? hits.filter { streets(name, $0.wholeAddress ?? "") } : []
                 let good = !exact.isEmpty ? exact : hits.filter { item in
                     film || words(name).contains { a in a.count > 2 && words(item.name ?? "").contains { alike(a, $0) || close(a, $0) } }
                 }
@@ -426,6 +427,54 @@ enum SpokenEvent {
             }
         }
         return []
+    }
+
+    /// A written place on the map: the venue itself where Maps knows it, else its address. `names`: what the text calls it
+    /// besides the given place. Nothing uncertain is taken: that is only offered.
+    static func onMap(_ location: String, _ address: AddressFinder.Address?, names: [String]) async -> (best: Place?, offers: [Place]) {
+        func plain(_ s: String) -> String { s.replacingOccurrences(of: #"(?i)stra(ß|ss)e\b|str\."#, with: "str", options: .regularExpression) }
+        func distinct(_ all: [String]) -> [String] {
+            var seen = Set<String>()
+            return all.filter { AddressFinder.squeezed($0).count > 2 && seen.insert(AddressFinder.squeezed($0)).inserted }
+        }
+        if let a = address {
+            // Only a hit in that very street counts: Maps answers anything with some neighbour.
+            func right(_ item: MKMapItem) -> Bool {
+                let there = item.wholeAddress ?? ""
+                return streets(plain(a.street), plain(there)) && (a.city.isEmpty || words(there).contains { w in words(a.city).contains { alike(w, $0) } })
+            }
+            let house = await search(a.text, region: nil, cinema: false).first(where: right)
+            let around = house.map { MKCoordinateRegion(center: $0.spot.coordinate, latitudinalMeters: 1500, longitudinalMeters: 1500) }
+            let own = AddressFinder.name(location, a), whole = AddressFinder.squeezed(a.text)
+            for name in distinct([own] + names).filter({ !whole.contains(AddressFinder.squeezed($0)) }).prefix(4) {
+                let hits = await search(around == nil ? name + ", " + a.text : name, region: around, cinema: false)
+                guard let venue = hits.first(where: { right($0) && PlaceMaps.matches(name, $0.name ?? "") }) else { continue }
+                var p = place(venue, asked: name, cinema: false)
+                p.address = a.text
+                return (p, [p])
+            }
+            guard let house else { return (nil, []) }
+            var p = place(house, asked: own, cinema: false)
+            (p.name, p.address) = (own.isEmpty ? a.street : own, a.text)
+            return (p, [p])
+        }
+        guard MailEvents.meetingLink(in: location) == nil else { return (nil, []) }
+        // "Mainz" alone says where to look for what the event is called.
+        let town = location.isEmpty ? nil : await city(location, written: location).flatMap { alike($0.name, location) ? $0 : nil }
+        let region = town.map { MKCoordinateRegion(center: $0.spot.coordinate, latitudinalMeters: 25_000, longitudinalMeters: 25_000) } ?? near()
+        var offers: [Place] = []
+        for name in distinct((town == nil ? [location] : []) + names).prefix(6) {
+            let hits = await search(name, region: region, cinema: false).filter { item in
+                item.pointOfInterestCategory != nil && PlaceMaps.matches(name, item.name ?? "") && !alike(name, item.town ?? "")
+            }
+            let found = hits.prefix(5).map { place($0, asked: name, cinema: false) }
+            // One word ("dentist") fits many a place; a name of two or more that fits only one is that one.
+            // Without a region the name has to say the town itself ("Staatstheater Mainz").
+            let here = region != nil || words(name).contains { w in hits.first.map { alike(w, $0.town ?? "") } ?? false }
+            if found.count == 1, here, words(name).count > 1 { return (found[0], found) }
+            offers += found
+        }
+        return (nil, Array(offers.prefix(5)))
     }
 
     private static func isCinema(_ s: String) -> Bool { s.range(of: cinema, options: [.regularExpression, .caseInsensitive]) != nil }
@@ -450,13 +499,13 @@ enum SpokenEvent {
         if cinema {
             let own = asked.replacingOccurrences(of: Self.cinema, with: " ", options: [.regularExpression, .caseInsensitive])
                 .split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            let city = item.addressRepresentations?.cityName ?? ""
-            if isLatin(own), own.count > 2, own.split(separator: " ").count < 3, !PlaceMaps.matches(own, name), !alike(own, city), !(item.address?.fullAddress ?? "").localizedCaseInsensitiveContains(own) {
+            let city = item.town ?? ""
+            if isLatin(own), own.count > 2, own.split(separator: " ").count < 3, !PlaceMaps.matches(own, name), !alike(own, city), !(item.wholeAddress ?? "").localizedCaseInsensitiveContains(own) {
                 name = own + " " + name
             }
         }
-        let address = (item.address?.fullAddress ?? "").split(whereSeparator: \.isNewline).joined(separator: ", ")
-        return Place(name: name, address: address, latitude: item.location.coordinate.latitude, longitude: item.location.coordinate.longitude,
+        let address = (item.wholeAddress ?? "").split(whereSeparator: \.isNewline).joined(separator: ", ")
+        return Place(name: name, address: address, latitude: item.spot.coordinate.latitude, longitude: item.spot.coordinate.longitude,
                      isCinema: item.pointOfInterestCategory == .movieTheater, site: item.url)
     }
 
@@ -464,8 +513,9 @@ enum SpokenEvent {
     private static func streets(_ query: String, _ address: String) -> Bool {
         func words(_ s: String) -> [String] { s.split { !$0.isLetter && !$0.isNumber }.map(String.init) }
         let asked = words(query), there = words(address)
-        let numbers = asked.filter { $0.allSatisfy(\.isNumber) }
-        return numbers.contains { there.contains($0) } && asked.contains { a in a.count > 3 && there.contains { alike(a, $0) } }
+        // "12a" is found as 12 as well.
+        let numbers = asked.map { $0.prefix(while: \.isNumber) }.filter { !$0.isEmpty }
+        return numbers.contains { n in there.contains { $0.prefix(while: \.isNumber) == n } } && asked.contains { a in a.count > 3 && there.contains { alike(a, $0) } }
     }
 
     /// Where "the cinema" is meant: around the person, if the phone may know that already, else around

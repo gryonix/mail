@@ -30,7 +30,7 @@
 "Переводить на" = "Traduzir para";
 "Как в системе" = "Como o sistema";
 "Переводить автоматически" = "Traduzir automaticamente";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "A tradução é feita pelo modelo da Apple no dispositivo: os e-mails não são enviados para lado nenhum. Automaticamente, um e-mail só é traduzido para uma língua diferente da selecionada aqui.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaticamente, um e-mail só é traduzido para uma língua diferente da selecionada aqui.";
 "1 строка" = "1 linha";
 "10 секунд" = "10 segundos";
 "2 строки" = "2 linhas";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Lembrar-me de dar os parabéns";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Às 17:00 do dia de anos, se ainda não deu os parabéns. Na notificação pode ligar ou escrever.";
 "Дни рождения" = "Aniversários";
+"Приложение карт" = "App de mapas";
+"Место в списке и письме" = "Posição nas listas e mensagens";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Uma lista e uma mensagem longa abrem onde parou, mesmo depois de fechar a app. Uma lista deixada há mais de uma hora abre no início. Se desativar, tudo abre sempre no início.";
+"Возвращаться к месту, где остановились" = "Voltar ao ponto onde parei";
+"Категории в стиле Liquid Glass" = "Categorias em Liquid Glass";
+"Использованные коды и ссылки" = "Códigos e ligações usados";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Quando o código de um e-mail é copiado ou a ligação de início de sessão é aberta, o e-mail vai para o lixo assim que o fechar. Os e-mails com bandeira ficam.";
+"Размытый фон шапки" = "Cabeçalho desfocado";
+"Показывать категории" = "Mostrar categorias";

@@ -538,7 +538,7 @@ struct GryonixMailWidgets: WidgetBundle {
         EventLiveActivity()
         MailLiveActivity()
         DayLiveActivity()
-        UrgentAlarmActivity()
+        if #available(iOS 26.0, *) { UrgentAlarmActivity() }
         #endif
     }
 }

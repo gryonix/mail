@@ -1001,3 +1001,41 @@ RRULE:FREQ=DAILY\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
     all.sort();
     assert_eq!(all, [(7200, String::new()), (86400, "FREQ=DAILY".to_string())]);
 }
+
+/// 2026-12-31: a list of the device kept as a copy on a server: added, changed, and what is deleted there stays deleted.
+#[tokio::test]
+async fn a_copy_on_the_server_follows_the_device() {
+    let m = serve().await;
+    m.state.lock().unwrap().todos = true;
+    let e = engine(&m);
+    e.calendar_sync_calendars("c".into()).await.unwrap();
+    e.reminder_cached("local".into(), vec![]).unwrap();
+    let carry = |title: &str| format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:tea\r\nDTSTART:20991224T090000Z\r\nDTEND:20991224T100000Z\r\nSUMMARY:{title}\r\nORGANIZER:mailto:me@a.test\r\nATTENDEE:mailto:tom@b.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+    let main = e.calendar_create("local".into(), "Home".into(), "#FF9500".into()).await.unwrap().id;
+    e.calendar_import_invitation("local".into(), main.clone(), carry("Tea")).await.unwrap();
+    let step = |marks: Vec<gryonixmailcore::CopyMark>| e.calendar_copy_step("local".into(), main.clone(), "c".into(), WORK.into(), marks, vec![], false, 20);
+    let files = || m.state.lock().unwrap().files.iter().filter(|(p, _)| p.starts_with(WORK) && p.contains("tea")).map(|(p, f)| (p.clone(), f.1.clone())).collect::<Vec<_>>();
+
+    let one = step(vec![]).await.unwrap();
+    assert_eq!((one.there, one.left, one.refused.len()), (1, 0, 0));
+    assert!(files()[0].1.contains("SUMMARY:Tea") && !files()[0].1.contains("mailto:"));
+
+    // Nothing new: the server is not written to.
+    let writes = || m.state.lock().unwrap().log.iter().filter(|l| l.contains("PUT")).count();
+    let before = writes();
+    let same = step(one.marks.clone()).await.unwrap();
+    assert_eq!((writes(), &same), (before, &one));
+
+    let r = e.calendar_cached_events("local".into(), vec![main.clone()], 4_000_000_000, 4_200_000_000).unwrap().remove(0);
+    e.calendar_delete_event("local".into(), main.clone(), r.href, r.etag, None, CalendarScope::AllEvents).await.unwrap();
+    e.calendar_import_invitation("local".into(), main.clone(), carry("Coffee")).await.unwrap();
+    let two = step(one.marks).await.unwrap();
+    assert!(files()[0].1.contains("Coffee"));
+    assert_eq!(files().len(), 1);
+
+    m.remove_file(&files()[0].0);
+    e.calendar_read_files("c".into(), vec![WORK.into()], 0, 4_200_000_000).await.unwrap();
+    let three = step(two.marks).await.unwrap();
+    assert!(files().is_empty());
+    assert_eq!(three.marks[0].href, "");
+}

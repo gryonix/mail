@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// What a mailbox can be used for besides its letters.
-enum MailboxUse {
+enum MailboxUse: Identifiable {
     case mail, calendar, reminders, contacts, notes
+    var id: Self { self }
 
     var title: LocalizedStringKey {
         switch self {
@@ -30,9 +31,18 @@ enum MailboxUse {
 struct MailboxUseToggle: View {
     let use: MailboxUse
     @Binding var on: Bool
+    /// Its server is being asked: a spinner before the switch, which stays where it is.
+    var busy = false
 
     var body: some View {
-        Toggle(isOn: $on) { Label(use.title, systemImage: use.symbol) }
+        Toggle(isOn: $on) {
+            HStack {
+                Label(use.title, systemImage: use.symbol)
+                Spacer(minLength: 8)
+                if busy { ProgressView().controlSize(.small).transition(.opacity) }
+            }
+        }
+            .animation(Motion.smooth, value: busy)
             .accessibilityIdentifier("mailbox.use.\(String(describing: use))")
     }
 }
@@ -71,14 +81,11 @@ struct MailboxUsesSection: View {
     }
 
     private func row(_ use: MailboxUse, _ on: Bool, _ set: @escaping (Bool) async -> String?) -> some View {
-        HStack {
-            MailboxUseToggle(use: use, on: Binding(get: { working == use ? !on : on }, set: { to in
-                working = use
-                error = nil
-                Task { error = await set(to); working = nil }
-            }))
-            if working == use { ProgressView().controlSize(.small) }
-        }
+        MailboxUseToggle(use: use, on: Binding(get: { working == use ? !on : on }, set: { to in
+            working = use
+            error = nil
+            Task { error = await set(to); working = nil }
+        }), busy: working == use)
     }
 
     private func setCalendar(_ change: @escaping (inout AccountConfig) -> Void) async -> String? { await store.setCalendar(account.id, change) }

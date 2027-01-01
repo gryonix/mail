@@ -152,6 +152,7 @@ impl Client {
     /// password is a 401 here, before anything else is asked.
     pub async fn connect(config: &AccountConfig, password: &str) -> Result<Self, MailError> {
         let url = session_url(&config.jmap_url)?;
+        crate::netpolicy::check(&url)?;
         let auth = if config.login.is_empty() {
             // No login at all means the secret is an API token.
             format!("Bearer {password}")
@@ -159,7 +160,7 @@ impl Client {
             let pair = format!("{}:{}", config.login, password);
             format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(pair))
         };
-        let mut builder = reqwest::Client::builder()
+        let mut builder = crate::netpolicy::guard(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(15))
             .user_agent("gryonixMail");
         // A server whose certificate the person chose to trust.
@@ -184,10 +185,13 @@ impl Client {
         let doc: Value = resp.json().await.map_err(MailError::protocol)?;
 
         let text = |key: &str| -> Result<String, MailError> {
-            doc.get(key)
+            let url = doc.get(key)
                 .and_then(Value::as_str)
                 .map(|u| absolute(&origin, u))
-                .ok_or_else(|| MailError::Protocol { message: format!("the JMAP session has no {key}") })
+                .ok_or_else(|| MailError::Protocol { message: format!("the JMAP session has no {key}") })?;
+            // The sign-in goes along to every one of them. A template's braces are no part of an address.
+            crate::netpolicy::check(url.split('{').next().unwrap_or(&url))?;
+            Ok(url)
         };
         let account_id = doc
             .pointer(&format!("/primaryAccounts/{}", MAIL.replace('/', "~1")))
@@ -206,7 +210,8 @@ impl Client {
             event_source_url: doc
                 .get("eventSourceUrl")
                 .and_then(Value::as_str)
-                .map(|u| absolute(&origin, u)),
+                .map(|u| absolute(&origin, u))
+                .filter(|u| crate::netpolicy::check(u.split('{').next().unwrap_or(u)).is_ok()),
             max_delay: max_delay(&doc, &account_id),
             account_id,
         })

@@ -164,7 +164,7 @@ async fn fake_apns(status: u16) -> (String, Seen) {
 }
 
 fn apns_for(url: String) -> Apns {
-    let key = p256::ecdsa::SigningKey::random(&mut rand::thread_rng());
+    let key = p256::ecdsa::SigningKey::from_slice(&rand::random::<[u8; 32]>()).unwrap();
     Apns::new(Some(ApnsConfig {
         key,
         key_id: "KEY123".into(),

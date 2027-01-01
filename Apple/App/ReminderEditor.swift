@@ -74,6 +74,9 @@ struct ReminderEditorView: View {
     @State private var showCalendar = false
     @State private var showClock = false
     @State private var choosingPlace = false
+    /// The switch is on, the place not chosen yet.
+    @State private var placeOpen = false
+    @State private var settingPlace: SavedPlace?
     @State private var urgent = false
     @State private var past = PastField()
 
@@ -131,7 +134,8 @@ struct ReminderEditorView: View {
                             }
                         }
                     }
-                    if draft.hasTime {
+                    // Only iOS 26 lets an app ring like the Clock.
+                    if draft.hasTime, Newer.system {
                         HStack(spacing: 14) {
                             Image(systemName: "alarm.fill").foregroundStyle(.pink).frame(width: 30)
                             VStack(alignment: .leading, spacing: 1) {
@@ -271,19 +275,11 @@ struct ReminderEditorView: View {
                             }
                         }
                     }
-                    Toggle(isOn: placeBinding) {
-                        row(icon: "location", title: "Место") {
-                            if let p = draft.place { Text(p.title).font(.footnote).foregroundStyle(.blue).lineLimit(1) }
+                    if !MailStore.shared.isMicrosoft(draft.accountID) || draft.place != nil {   // To Do keeps no places
+                        Toggle(isOn: placeBinding) { row(icon: "location", title: "Место") { EmptyView() } }
+                        if placeOpen || draft.place != nil {
+                            ReminderPlaceButtons(place: $draft.place) { kind in settingPlace = kind; choosingPlace = true }
                         }
-                    }
-                    if draft.place != nil {
-                        Picker("", selection: leavingBinding) {
-                            Text("При прибытии").tag(false)
-                            Text("При выходе").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        Button("Изменить место") { choosingPlace = true }
                     }
                 }
 
@@ -292,6 +288,9 @@ struct ReminderEditorView: View {
                     Section {
                         Button("Удалить напоминание", role: .destructive) { confirmDelete = true }
                             .frame(maxWidth: .infinity)
+                            .confirmationDialog("Удалить это напоминание?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                                Button("Удалить", role: .destructive) { model.delete(draft); close() }
+                            }
                     }
                 }
             }
@@ -303,19 +302,16 @@ struct ReminderEditorView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { close() }.accessibilityLabel("Отмена")
+                    CloseButton { close() }.accessibilityLabel("Отмена")
                 }
                 if let kind { ToolbarItem(placement: .principal) { KindPicker(kind: kind) } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { Task { await save() } }
+                    ConfirmButton { Task { await save() } }
                         .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty || working)
                         .accessibilityLabel("Готово")
                 }
             }
-            .confirmationDialog("Удалить это напоминание?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) { model.delete(draft); close() }
-            }
-            .sheet(isPresented: $choosingPlace) { ReminderPlacePicker(place: $draft.place) }
+            .sheet(isPresented: $choosingPlace) { ReminderPlacePicker(place: $draft.place, saving: settingPlace) }
         }
         .onAppear {
             urgent = ReminderExtras.shared.isUrgent(draft.id)
@@ -480,13 +476,12 @@ struct ReminderEditorView: View {
     }
 
     private var placeBinding: Binding<Bool> {
-        Binding(get: { draft.place != nil }, set: { on in
-            if on { choosingPlace = true } else { withAnimation { draft.place = nil } }
+        Binding(get: { placeOpen || draft.place != nil }, set: { on in
+            withAnimation(.smooth(duration: 0.25)) {
+                placeOpen = on
+                if !on { draft.place = nil }
+            }
         })
-    }
-
-    private var leavingBinding: Binding<Bool> {
-        Binding(get: { draft.place?.leaving ?? false }, set: { draft.place?.leaving = $0 })
     }
 
     private var tagsText: Binding<String> {
@@ -636,180 +631,5 @@ struct ReminderSubtasks: View {
         r.parentUID = parent.uid
         focused = true
         Task { if let m = await model.save(r) { model.notice = m } }
-    }
-}
-
-/// A place for a reminder from Apple Maps: searched by name or address; it rings on arriving there or
-/// on leaving it (on the iPhone and iPad, which know where they are).
-struct ReminderPlacePicker: View {
-    @Binding var place: ReminderPlace?
-    /// Home or Work being given its address: the place found is kept as it, and used.
-    var saving: SavedPlace?
-    @Environment(\.dismiss) private var dismiss
-    @State private var settingUp: SavedPlace?
-    @State private var managing = false
-    @State private var missed: String?
-    @State private var completer = PlaceCompleter()
-    @State private var text = ""
-    @State private var leaving = false
-    @State private var working = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Поиск места", text: $text).focused($focused)
-                        if working { ProgressView().controlSize(.small) }
-                    }
-                }
-                if saving == nil && text.isEmpty {
-                    Section {
-                        ForEach(SavedPlace.allCases) { kind in
-                            Button { Task { await pick(kind) } } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: kind.symbol).font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                                        .frame(width: 30, height: 30).background(Circle().fill(kind == .current ? Color.blue : Color.gray))
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(kind.title).foregroundStyle(.primary)
-                                        if kind != .current {
-                                            Text(kind.isSet ? kind.address : String(localized: "Задать адрес"))
-                                                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        ForEach(MyPlaces.shared.places) { own in
-                            Button {
-                                place = own.reminderPlace(leaving: leaving)
-                                PlaceAlerts.allow()
-                                dismiss()
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "mappin").font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                                        .frame(width: 30, height: 30).background(Circle().fill(Color.red))
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(own.name).foregroundStyle(.primary)
-                                        if !own.address.isEmpty { Text(own.address).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Button { managing = true } label: { Label("Мои места…", systemImage: "mappin.and.ellipse") }
-                        if let missed { Text(missed).font(.footnote).foregroundStyle(.red) }
-                    }
-                }
-                Section {
-                    Picker("", selection: $leaving) {
-                        Text("При прибытии").tag(false)
-                        Text("При выходе").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                } footer: {
-                    #if os(macOS)
-                    Text("Напоминание по месту срабатывает на iPhone и iPad.")
-                    #endif
-                }
-                if let p = place {
-                    Section("Выбрано") {
-                        Label(p.title, systemImage: "mappin.circle.fill").foregroundStyle(.primary)
-                    }
-                }
-                if !completer.results.isEmpty {
-                    Section {
-                        ForEach(completer.results, id: \.self) { c in
-                            Button { Task { await choose(c) } } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(.red)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(c.title).foregroundStyle(.primary)
-                                        if !c.subtitle.isEmpty { Text(c.subtitle).font(.footnote).foregroundStyle(.secondary) }
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .navigationTitle(saving?.title ?? String(localized: "Место"))
-            .inlineNavigationTitle()
-            .sheet(item: $settingUp) { kind in
-                ReminderPlacePicker(place: $place, saving: kind)
-            }
-            .sheet(isPresented: $managing) { MyPlacesView() }
-            // Home or Work was just given its address and chosen: this sheet is done too.
-            .onChange(of: place) { _, new in
-                if saving == nil, settingUp == nil, let new, SavedPlace.allCases.contains(where: { $0.title == new.title }) { dismiss() }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.accessibilityLabel("Отмена") }
-                if place != nil {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) { place?.leaving = leaving; dismiss() }.accessibilityLabel("Готово")
-                    }
-                }
-            }
-            .onChange(of: text) { _, now in completer.search(now) }
-            .onAppear {
-                leaving = place?.leaving ?? false
-                focused = true
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 420)
-        #endif
-    }
-
-    private func choose(_ c: MKLocalSearchCompletion) async {
-        working = true
-        defer { working = false }
-        guard let item = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: c)).start().mapItems.first else { return }
-        let at = item.location.coordinate
-        if let saving {
-            saving.remember(title: c.title, address: [c.title, c.subtitle].filter { !$0.isEmpty }.joined(separator: ", "), at: at)
-            place = ReminderPlace(title: saving.title, latitude: at.latitude, longitude: at.longitude, radius: 100, leaving: leaving)
-        } else {
-            place = ReminderPlace(title: c.title, latitude: at.latitude, longitude: at.longitude, radius: 100, leaving: leaving)
-        }
-        PlaceAlerts.allow()
-        dismiss()
-    }
-
-    /// Where the device is now, Home or Work; one not given yet asks for its address first.
-    private func pick(_ kind: SavedPlace) async {
-        missed = nil
-        guard kind.isSet else { settingUp = kind; return }
-        working = true
-        defer { working = false }
-        if let found = await kind.resolve(leaving: leaving) {
-            place = found
-            PlaceAlerts.allow()
-            dismiss()
-        } else {
-            missed = kind == .current
-                ? String(localized: "Не удалось узнать, где вы. Разрешите приложению доступ к геопозиции.")
-                : String(localized: "Адрес не найден в Картах. Измените его в «Настройки» → «Напоминания».")
-        }
-    }
-}
-
-/// Asks once to know where the device is, which place alerts need.
-@MainActor
-enum PlaceAlerts {
-    private static let manager = CLLocationManager()
-    static func allow() {
-        #if os(iOS)
-        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
-        #endif
     }
 }

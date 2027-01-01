@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// copy, and nothing is ever deleted there. Whoever stood there before is left as he is. Which copy belongs to whom is
 /// kept on this device only: one device is enough for it.
 @MainActor @Observable
-final class PeopleCopy {
+final class PeopleCopy: AccountCopying {
+    let use = MailboxUse.contacts
     static let shared = PeopleCopy()
     private static let fromKey = "contactsCopyFrom", toKey = "contactsCopyTo"
 
@@ -50,18 +51,48 @@ final class PeopleCopy {
             return PeopleStore.shared.allowed ? PeopleStore.shared.book.defaultContainerIdentifier() : ContactsMail.own
         }
         set {
+            let was = from
+            guard newValue != was else { return }
             chosen = newValue
             UserDefaults.standard.set(newValue, forKey: Self.fromKey)
             // Nobody is copied into himself.
             if to.contains(newValue) { set(off: newValue) }
-            soon(after: .zero)
+            ContactsMail.shared.release(was)
+            guard !to.isEmpty else { return }
+            Task {
+                let all = to
+                working.formUnion(all)
+                let why = await reach(newValue)
+                working.subtract(all)
+                if let why { for a in to { problem[a] = why } } else { soon(after: .zero) }
+            }
         }
     }
 
-    /// The mailboxes whose server can hold contacts.
-    var places: [AccountConfig] {
+    /// Every account, whether its contacts are shown in the app or not.
+    var sources: [CopyPlace] {
+        [.own(.contacts)] + PeopleStore.shared.accounts.filter { !isOurs($0.id) }.map { CopyPlace(id: $0.id, name: $0.name, kind: .apple) } + mailboxes.filter { $0.never == nil }
+    }
+
+    /// The app's own space or a mailbox, not Apple's Contacts.
+    private func isOurs(_ account: String) -> Bool { account == ContactsMail.own || MailStore.shared.allAccounts.contains { $0.id == account } }
+
+    private var mailboxes: [CopyPlace] {
         let mail = MailStore.shared
-        return mail.allAccounts.filter { (!mail.isOAuth($0.id) || mail.isMicrosoft($0.id)) && $0.id != from }
+        return mail.allAccounts.map { a in
+            CopyPlace.mailbox(a, never: mail.isOAuth(a.id) && !mail.isMicrosoft(a.id) ? String(localized: "Контакты этого ящика приложению не доступны.") : nil)
+        }
+    }
+
+    /// Whether a copy comes from this mailbox or goes there.
+    func needs(_ account: String) -> Bool { to.contains(account) || !to.isEmpty && from == account }
+
+    /// The app's own space, and the mailboxes whose server can hold contacts.
+    var targets: [CopyPlace] { ([.own(.contacts)] + mailboxes).filter { $0.id != from } }
+
+    func count(_ account: String) -> (there: Int, total: Int)? { boxes[account].map { ($0.there, $0.total) } }
+    var missed: [CopyMissed] {
+        to.sorted().flatMap { boxes[$0].map { Array($0.refused.values) } ?? [] }.map { CopyMissed(name: $0.name, why: $0.why) }.sorted { $0.name < $1.name }
     }
 
     func set(_ account: String, _ on: Bool) async {
@@ -69,21 +100,31 @@ final class PeopleCopy {
         guard on else { set(off: account); return }
         working.insert(account)
         defer { working.remove(account) }
-        if !ContactsMail.shared.on.contains(account), let why = await ContactsMail.shared.set(account, true) { problem[account] = why; return }
-        guard ContactsMail.shared.takesNew(account) else { problem[account] = String(localized: "Контакты на сервере не открылись."); return }
+        // Both ends are only opened: what the app shows is the person's own choice.
+        var why = await reach(from)
+        if why == nil { why = await reach(account) }
+        if why == nil, !ContactsMail.shared.takesNew(account) { why = String(localized: "Контакты на сервере не открылись.") }
+        if let why {
+            problem[account] = why
+            for a in [from, account] { ContactsMail.shared.release(a) }
+            return
+        }
         to.insert(account)
         UserDefaults.standard.set(to.sorted(), forKey: Self.toKey)
         soon(after: .zero)
     }
 
+    private func reach(_ account: String) async -> String? { isOurs(account) ? await ContactsMail.shared.reach(account) : nil }
+
     private func set(off account: String) {
         to.remove(account)
         UserDefaults.standard.set(to.sorted(), forKey: Self.toKey)
+        for a in [account, from] { ContactsMail.shared.release(a) }
     }
 
-    /// The mailbox is gone, or shows its contacts no more. Switched on again, whoever is there already is recognised.
+    /// The mailbox is gone, or its contacts are read no more. Switched on again, whoever is there already is recognised.
     func forget(_ account: String) {
-        if to.contains(account) { set(off: account) }
+        if to.remove(account) != nil { UserDefaults.standard.set(to.sorted(), forKey: Self.toKey) }
         if boxes.removeValue(forKey: account) != nil { keep() }
         problem[account] = nil
     }
@@ -124,7 +165,9 @@ final class PeopleCopy {
     private func work(_ all: Bool) async {
         await ContactsMail.shared.load()
         let from = from
-        let boxed = PeopleStore.shared.isMailbox(from)
+        let boxed = isOurs(from)
+        // Its server was never opened: chosen again, it is.
+        guard !boxed || ContactsMail.shared.holds(from) else { return }
         if !boxed && !PeopleStore.shared.allowed {
             for a in to { problem[a] = String(localized: "Нет доступа к контактам") }
             return
@@ -142,7 +185,7 @@ final class PeopleCopy {
         }.value
         // Not read is not empty.
         guard let people else { return }
-        for a in to.sorted() where ContactsMail.shared.on.contains(a) {
+        for a in to.sorted() where ContactsMail.shared.holds(a) {
             working.insert(a)
             do { try await copy(people, to: a, all: all); problem[a] = nil } catch {
                 DebugLog.write("contacts not copied: \(error)")
@@ -165,9 +208,9 @@ final class PeopleCopy {
         }
         count()
         if !new.isEmpty {
-            try await ContactsMail.shared.look(account)
+            if account != ContactsMail.own { try await ContactsMail.shared.look(account) }
             var there: [String: [(id: String, signs: Set<String>, look: String)]] = [:]
-            for p in MailPeople.shared.all where p.account == account {
+            for p in MailPeople.shared.everyone where p.account == account {
                 let item = PersonItem(p.card, id: p.id)
                 there[item.sameName, default: []].append((p.id, item.signs, Self.look(p.card)))
             }
@@ -235,73 +278,5 @@ final class PeopleCopy {
               let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                           kCGImageSourceThumbnailMaxPixelSize: 600] as CFDictionary) else { return nil }
         return PersonFaceView.jpeg(small)
-    }
-}
-
-/// "Automatic copy": from where, and into which mailboxes.
-struct PeopleCopyPage: View {
-    @State private var copy = PeopleCopy.shared
-    @State private var store = PeopleStore.shared
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Откуда", selection: Binding(get: { copy.from }, set: { copy.from = $0 })) {
-                        ForEach(store.accounts) { Text($0.name).tag($0.id) }
-                        if !store.accounts.contains(where: { $0.id == copy.from }) { Text(verbatim: "–").tag(copy.from) }
-                    }
-                }
-                Section {
-                    ForEach(copy.places, id: \.id) { place($0) }
-                    if copy.places.isEmpty { Text("Нет ящиков").foregroundStyle(.secondary) }
-                } header: { Text("Куда") } footer: {
-                    Text("Новые контакты добавляются в выбранные ящики сами, изменённые меняются и там. Удалённые остаются в копии. Копия делается, когда приложение открыто, и время от времени в фоне. Включите её на одном устройстве, этого достаточно. Заметки к контактам iOS приложениям не отдаёт.")
-                }
-                let refused = copy.to.sorted().flatMap { copy.boxes[$0].map { Array($0.refused.values) } ?? [] }
-                if !refused.isEmpty {
-                    Section("Не скопированы") {
-                        ForEach(refused.sorted { $0.name < $1.name }) { r in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r.name)
-                                Text(r.why).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                if !copy.to.isEmpty {
-                    Section {
-                        Button("Скопировать сейчас") { Haptics.play(.tap); Task { await copy.run(all: true) } }.disabled(!copy.working.isEmpty)
-                            .accessibilityIdentifier("contacts.copy.now")
-                    } footer: { Text("Вернёт и те контакты, чью копию вы удалили в ящике.") }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Автоматическая копия")
-            .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { dismiss() } } }
-        }
-        #if os(macOS)
-        .frame(width: 460, height: 520)
-        #endif
-    }
-
-    private func place(_ a: AccountConfig) -> some View {
-        let on = copy.to.contains(a.id), box = copy.boxes[a.id], busy = copy.working.contains(a.id)
-        return Toggle(isOn: Binding(get: { on || busy }, set: { to in Haptics.play(.selection); Task { await copy.set(a.id, to) } })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(MailStore.shared.name(of: a))
-                Group {
-                    if let why = copy.problem[a.id] { Text(why).foregroundStyle(.red) } else if on, let box, box.total > 0 {
-                        Text("Скопировано \(box.there) из \(box.total)").contentTransition(.numericText())
-                    }
-                }
-                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .animation(Motion.smooth, value: box?.there)
-        }
-        .disabled(busy && !on)
-        .accessibilityIdentifier("contacts.copy.\(a.email)")
     }
 }

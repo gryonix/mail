@@ -63,7 +63,7 @@ cd "$CORE"
 # Match the app's deployment targets, or the linker warns on every object file
 # that the core was built for a newer macOS than the app supports.
 export MACOSX_DEPLOYMENT_TARGET=26.0
-export IPHONEOS_DEPLOYMENT_TARGET=26.0
+export IPHONEOS_DEPLOYMENT_TARGET=18.0
 for t in "${targets[@]}"; do
     echo "==> cargo build --target $t"
     "$CARGO" build --profile "$PROFILE" --target "$t" -p gryonixmailcore

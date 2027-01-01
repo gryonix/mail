@@ -264,6 +264,15 @@ enum KeychainToken {
 #if os(iOS)
 /// Receives the device token and the silent pushes.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        Arrival.take(options)
+        #if DEBUG
+        UITest.tapNotice()
+        UITest.handOver()
+        #endif
+        return UISceneConfiguration(name: nil, sessionRole: session.role)
+    }
+
     func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
@@ -302,6 +311,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MacKeys.shared.install()
             SystemWideKeys.shared.update()
         }
+    }
+
+    /// What another device handed over; the window is told too, but not when none is open.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard Handoff.types.contains(userActivity.activityType) else { return false }
+        HandoffArrival.take(userActivity)
+        return true
     }
 
     func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

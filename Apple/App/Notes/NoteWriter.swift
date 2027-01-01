@@ -10,6 +10,7 @@ import AppKit
 @MainActor @Observable
 final class NoteTools {
     var kind = NoteLine.Kind.body
+    var right = false
     var bold = false
     var italic = false
     var under = false
@@ -353,6 +354,7 @@ final class NoteWriter: NSObject {
     private func tell(_ line: NoteLine, _ run: NoteRun) {
         func set<V: Equatable>(_ key: ReferenceWritableKeyPath<NoteTools, V>, _ v: V) { if tools[keyPath: key] != v { tools[keyPath: key] = v } }
         set(\.kind, line.kind)
+        set(\.right, line.right == true)
         set(\.bold, run.bold == true)
         set(\.italic, run.italic == true)
         set(\.under, run.under == true)
@@ -380,7 +382,21 @@ final class NoteWriter: NSObject {
                 l.kind = off ? .body : kind
                 l.done = false
                 l.folded = nil
-                if !l.kind.isList { l.indent = 0 }
+                if l.kind.isList { l.right = nil } else { l.indent = 0 }
+                dress(p, as: l)
+            }
+            return r
+        }
+    }
+
+    /// The chosen paragraphs at the left edge or at the right one. Lists stay where their marks are.
+    func align(right: Bool) {
+        guard let r = view?.selected else { return }
+        change {
+            for p in paragraphs(r) {
+                var l = line(at: p)
+                guard !l.kind.isBlock, !l.kind.isList else { continue }
+                l.right = right ? true : nil
                 dress(p, as: l)
             }
             return r
@@ -639,6 +655,43 @@ final class NoteWriter: NSObject {
             storage.replaceCharacters(in: empty ? p : NSRange(location: at, length: 0), with: text)
             for b in allBlocks { b.model.writer = self }
             return NSRange(location: min(at + text.length - (empty && at + text.length < storage.length ? 0 : 1), end), length: 0)
+        }
+    }
+
+    /// Lines put in at the cursor, in the place of what is chosen. Words go on in the line the cursor is in, and what
+    /// stood after the cursor goes on after the last.
+    func paste(_ new: [NoteLine], whole: Bool) {
+        guard !new.isEmpty, storage.length > 0 else { return }
+        goUnderTable()
+        var r = view?.selected ?? NSRange(location: end, length: 0)
+        r = NSRange(location: min(r.location, end), length: max(0, min(r.length, end - min(r.location, end))))
+        if r.length > 0, touchesHidden(r) { unfold(r) }
+        change {
+            let first = string.paragraphRange(for: NSRange(location: r.location, length: 0)), last = string.paragraphRange(for: NSRange(location: NSMaxRange(r), length: 0))
+            let span = NSUnionRange(first, last), here = line(at: first)
+            func part(_ from: Int, _ to: Int) -> NoteLine? { to > from ? NoteLook.lines(storage.attributedSubstring(from: NSRange(location: from, length: to - from))).first : nil }
+            let before = part(first.location, r.location), after = part(NSMaxRange(r), NSMaxRange(last) - 1)
+            var out = new
+            if var b = before {
+                // A list keeps its first number or mark: it begins under the words.
+                if b.kind.isBlock || out[0].kind.isBlock || out[0].kind.isList && (whole || new.count > 1) { out.insert(b, at: 0) } else { b.runs += out[0].runs; out[0] = b }
+            } else if out[0].kind == .body, !here.kind.isBlock {
+                // Words in an empty point or title become its words.
+                var l = here
+                l.runs = out[0].runs
+                out[0] = l
+            }
+            let words = NoteLook.text(out).length
+            var at = span.location + words - 1
+            if let a = after {
+                if whole || a.kind.isBlock || out[out.count - 1].kind.isBlock { out.append(a) } else { out[out.count - 1].runs += a.runs }
+            } else if out[out.count - 1].kind.isBlock {
+                if NSMaxRange(span) == storage.length { out.append(NoteLine()) }
+                at += 1
+            }
+            storage.replaceCharacters(in: span, with: NoteLook.text(out))
+            for b in allBlocks { b.model.writer = self }
+            return NSRange(location: at, length: 0)
         }
     }
 

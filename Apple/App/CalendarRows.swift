@@ -15,7 +15,7 @@ struct CalendarDayList: View {
                 .frame(maxHeight: .infinity)
         } else {
             List(events) { e in
-                Button { open(e) } label: { CalendarEventRow(event: e) }
+                Button { open(e) } label: { CalendarEventRow(event: e).grows(Grow.event(e)) }
                     .buttonStyle(.plain)
             }
             .listStyle(.plain)

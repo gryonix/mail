@@ -226,12 +226,12 @@ struct DayView: View {
             .modifier(ListTitle(folderStyle: folderStyle, title: Favourites.title(of: .myDay), subtitle: DayBrief.title(clock.now)))
             .modifier(TabBarAway(on: folderStyle))
             .modifier(OpensLetter(on: (folderStyle || page != nil) && ownsDetail && page?.wrappedValue == nil))
-            .navigationDestination(item: page ?? .constant(nil)) { DayPage(scope: $0) }
+            .navigationDestination(item: page ?? .constant(nil)) { DayPage(scope: $0).grown("day|\($0)") }
             #else
             .navigationTitle("")
             #endif
             .calendarEventSheet(model: calendar, event: $opened)
-            .sheet(item: $editing) { r in ReminderEditorSheet(draft: r) { editing = nil } }
+            .sheet(item: $editing) { r in ReminderEditorSheet(draft: r) { editing = nil }.grown(Grow.reminder(r)) }
             .task {
                 await calendar.start()
                 if reminders.items.isEmpty { await reminders.reload() }
@@ -406,6 +406,7 @@ struct DayView: View {
             Haptics.play(.selection)
             if let page { page.wrappedValue = scope } else { DayBrief.open(scope) }
         }
+        .grows("day|\(scope)")
     }
 
     private func eventRow(_ e: CalEvent) -> some View {
@@ -413,7 +414,7 @@ struct DayView: View {
             #if os(macOS)
             MacDayEvent(event: e).opacity(e.isPast ? 0.5 : 1)
             #else
-            CalendarEventRow(event: e).opacity(e.isPast ? 0.5 : 1)
+            CalendarEventRow(event: e).opacity(e.isPast ? 0.5 : 1).grows(Grow.event(e))
             #endif
         }
         .buttonStyle(.plain)
@@ -433,6 +434,7 @@ struct DayView: View {
                 .background {
                     if on { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.16)).padding(.horizontal, -7).padding(.vertical, -5) }
                 }
+                .grows(Grow.letter(m))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

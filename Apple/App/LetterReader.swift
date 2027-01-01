@@ -97,8 +97,12 @@ struct LetterReader {
     /// The events in the PDF tickets of a letter that itself names no day.
     private func readPapers(sent: Date) async -> [DetectedEvent] {
         if let kept = Self.papers[key] { return kept }
-        let papers = letter.attachments.filter { ($0.mimeType.lowercased().contains("pdf") || $0.filename.lowercased().hasSuffix(".pdf")) && $0.size < 10_000_000
-            && MailEvents.isBooking(message.subject + "\n" + words + "\n" + $0.filename.replacingOccurrences(of: "_", with: " ")) }.prefix(3)
+        let pdfs = letter.attachments.filter { ($0.mimeType.lowercased().contains("pdf") || $0.filename.lowercased().hasSuffix(".pdf")) && $0.size < 10_000_000 }
+        guard !pdfs.isEmpty else { return [] }
+        // A long search through the whole letter: not while its page slides in.
+        let about = message.subject + "\n" + words + "\n", names = pdfs.map { $0.filename.replacingOccurrences(of: "_", with: " ") }
+        let booked = await Task.detached(priority: .userInitiated) { names.map { MailEvents.isBooking(about + $0) } }.value
+        let papers = zip(pdfs, booked).filter(\.1).map(\.0).prefix(3)
         guard !papers.isEmpty else { return [] }
         var out: [DetectedEvent] = []
         for item in papers {

@@ -59,7 +59,7 @@ async fn fake_apns(status: u16) -> (String, Seen) {
 
 fn apns_for(url: String) -> Apns {
     Apns::new(Some(ApnsConfig {
-        key: p256::ecdsa::SigningKey::random(&mut rand::thread_rng()),
+        key: p256::ecdsa::SigningKey::from_slice(&rand::random::<[u8; 32]>()).unwrap(),
         key_id: "KEY123".into(),
         team_id: "TEAM456".into(),
         topic: "com.skaymer.gryonixmail".into(),
@@ -276,6 +276,25 @@ async fn an_island_only_before_the_event_ends_at_its_start() {
     late["until"] = json!(NOW - 300);
     sync(&url, START_TOKEN, vec![late]).await;
     assert_eq!(live::tick(&state.db, &apns, NOW).await, 0);
+}
+
+/// A ring that was up on the phone already is told with its end as its start. It came a second time, a second before that end.
+#[tokio::test]
+async fn a_ring_the_phone_has_had_already_does_not_come_again_at_its_end() {
+    let (url, state) = start_relay().await;
+    let (apns_url, seen) = fake_apns(200).await;
+    let apns = apns_for(apns_url);
+    let mut ring = event("reminder|a|1", "Pills", NOW, NOW + 120, 0);
+    ring["until"] = json!(NOW + 120);
+    sync(&url, START_TOKEN, vec![ring]).await;
+    assert_eq!(live::tick(&state.db, &apns, NOW).await, 1);
+    let mut had = event("reminder|a|1", "Pills", NOW + 120, NOW + 121, 0);
+    had["until"] = json!(NOW + 120);
+    sync(&url, START_TOKEN, vec![had]).await;
+    for t in 1..130 {
+        live::tick(&state.db, &apns, NOW + t).await;
+    }
+    assert_eq!(seen.lock().unwrap().iter().filter(|s| s.2["aps"]["event"] == "start").count(), 1);
 }
 
 #[tokio::test]

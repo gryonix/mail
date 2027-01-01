@@ -30,7 +30,7 @@
 "Переводить на" = "Traduire vers";
 "Как в системе" = "Comme le système";
 "Переводить автоматически" = "Traduire automatiquement";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "La traduction est effectuée par le modèle Apple sur l'appareil : les e-mails ne sont envoyés nulle part. Automatiquement, un e-mail n'est traduit que dans une langue différente de celle choisie ici.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatiquement, un e-mail n'est traduit que dans une langue différente de celle choisie ici.";
 "1 строка" = "1 ligne";
 "10 секунд" = "10 secondes";
 "2 строки" = "2 lignes";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Me rappeler de souhaiter";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "À 17 h le jour de l’anniversaire, si vous ne l’avez pas encore souhaité. Depuis la notification, vous pouvez appeler ou écrire.";
 "Дни рождения" = "Anniversaires";
+"Приложение карт" = "App de plans";
+"Место в списке и письме" = "Position dans les listes et e-mails";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Une liste et un long e-mail s’ouvrent là où vous vous êtes arrêté, même après la fermeture de l’app. Une liste quittée il y a plus d’une heure s’ouvre en haut. Si l’option est désactivée, tout s’ouvre toujours en haut.";
+"Возвращаться к месту, где остановились" = "Revenir là où je me suis arrêté";
+"Категории в стиле Liquid Glass" = "Catégories en Liquid Glass";
+"Использованные коды и ссылки" = "Codes et liens utilisés";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Quand le code d’un e-mail est copié ou son lien de connexion ouvert, l’e-mail va dans la corbeille dès que vous le quittez. Les e-mails marqués d’un drapeau restent.";
+"Размытый фон шапки" = "En-tête flouté";
+"Показывать категории" = "Afficher les catégories";

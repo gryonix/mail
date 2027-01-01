@@ -30,7 +30,7 @@
 "Переводить на" = "Översätt till";
 "Как в системе" = "Som systemet";
 "Переводить автоматически" = "Översätt automatiskt";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Översättningen görs av Apples modell på enheten: mejl skickas inte någonstans. Automatiskt översätts ett mejl endast till ett annat språk än det som väljs här.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatiskt översätts ett mejl endast till ett annat språk än det som väljs här.";
 "1 строка" = "1 rad";
 "10 секунд" = "10 sekunder";
 "2 строки" = "2 rader";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Påminn mig om att gratulera";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Kl. 17 på födelsedagen, om du inte har gratulerat än. Från notisen kan du ringa eller skriva.";
 "Дни рождения" = "Födelsedagar";
+"Приложение карт" = "Kartapp";
+"Место в списке и письме" = "Plats i listor och mejl";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "En lista och ett långt mejl öppnas där du slutade, även efter att appen har stängts. En lista som du lämnade för mer än en timme sedan öppnas överst. När det är av öppnas allt alltid överst.";
+"Возвращаться к месту, где остановились" = "Gå tillbaka dit jag slutade";
+"Категории в стиле Liquid Glass" = "Kategorier i Liquid Glass";
+"Использованные коды и ссылки" = "Använda koder och länkar";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "När koden i ett mejl har kopierats eller inloggningslänken öppnats hamnar mejlet i papperskorgen så snart du lämnar det. Flaggade mejl blir kvar.";
+"Размытый фон шапки" = "Suddigt sidhuvud";
+"Показывать категории" = "Visa kategorier";

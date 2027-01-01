@@ -1,0 +1,4 @@
+russian.forms: the forms of Russian words, made from the OpenCorpora dictionary
+(https://opencorpora.org), licensed CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
+Taken from pymorphy3-dicts-ru 2.4.417150; changed: only words in use, no names, packed.
+This file is under the same licence, CC BY-SA 3.0. Made by Tools/russian/build-forms.py.

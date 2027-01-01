@@ -12,13 +12,12 @@ private struct ToolbarTitle: ViewModifier {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                BareLeading {
                     Text(text)
                         .font(.system(size: 30, weight: .bold))
                         .lineLimit(1)
                         .fixedSize()
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
     }
 }

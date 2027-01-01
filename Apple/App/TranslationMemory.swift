@@ -132,8 +132,8 @@ struct TranslationFixPage: View {
             .navigationTitle("Исправить перевод")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { save() }.disabled(changed.isEmpty).accessibilityIdentifier("fix.save") }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { save() }.disabled(changed.isEmpty).accessibilityIdentifier("fix.save") }
             }
         }
         .onAppear { if pieces.isEmpty { pieces = translation.pieces } }

@@ -130,7 +130,7 @@ struct PeopleExport: View {
             .navigationTitle("Поля")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if let file {
                         ShareLink(item: file, preview: SharePreview(name)) { Label("Поделиться", systemImage: "square.and.arrow.up") }

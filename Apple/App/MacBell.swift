@@ -159,7 +159,7 @@ enum MacBell {
         for h in new.prefix(5).reversed() {
             let vip = VIP.contains(h.fromAddr)
             let word = MacWord(mailbox: MacWord.mark(account.email, key), letter: MacWord.mark(h.messageId, key), vip: vip,
-                               quiet: !vip && VIP.quietNewsletters && Newsletter.looks(address: h.fromAddr, subject: h.subject),
+                               quiet: !vip && VIP.quietNewsletters && NewsletterLook.looks(address: h.fromAddr, subject: h.subject),
                                from: h.fromName.isEmpty ? h.fromAddr : h.fromName, subject: h.subject)
             if await say(word, key) { told.insert(h.messageId) }
         }

@@ -8,6 +8,9 @@ import Foundation
 enum IntentSelfTest {
     @MainActor
     static func runIfAsked() {
+        if #available(iOS 27.0, macOS 27.0, *), UITest.server != nil, let file = ProcessInfo.processInfo.environment["GM_UITEST_SIRI"] {
+            Task { try? await Task.sleep(for: .seconds(3)); await SiriSelfTest.run(into: file) }
+        }
         guard ProcessInfo.processInfo.arguments.contains("-gmIntentTest") else { return }
         Task { @MainActor in
             var out: [String] = []

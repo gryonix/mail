@@ -60,6 +60,25 @@ final class NoteTextView: UITextView, UITextViewDelegate, UIGestureRecognizerDel
     }
     var textStart: CGPoint { CGPoint(x: textContainerInset.left, y: textContainerInset.top) }
 
+    /// Where the first line that is seen begins; 0 at the top.
+    var topLine: Int {
+        let y = contentOffset.y + adjustedContentInset.top - textContainerInset.top
+        guard y > 8, writer.storage.length > 0 else { return 0 }
+        return writer.layout.characterIndexForGlyph(at: writer.layout.glyphIndex(for: CGPoint(x: 0, y: y), in: writer.container))
+    }
+    /// The line to go to once the page has its size.
+    var returnTo: Int? { didSet { setNeedsLayout() } }
+
+    private func comeBack() {
+        guard let at = returnTo, window != nil, bounds.width > 0, adjustedContentInset.top > 0 else { return }
+        returnTo = nil
+        guard at > 0, at < writer.storage.length else { return }
+        writer.layout.ensureLayout(for: writer.container)
+        let line = writer.layout.lineFragmentRect(forGlyphAt: writer.layout.glyphIndexForCharacter(at: at), effectiveRange: nil)
+        let last = max(contentSize.height + adjustedContentInset.bottom - bounds.height, -adjustedContentInset.top)
+        setContentOffset(CGPoint(x: contentOffset.x, y: min(line.minY + textContainerInset.top - adjustedContentInset.top, last)), animated: false)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         // On a wide page the lines stay readable, as in Apple's Notes.
@@ -75,6 +94,7 @@ final class NoteTextView: UITextView, UITextViewDelegate, UIGestureRecognizerDel
             paperView.frame = CGRect(x: 0, y: -above, width: bounds.width, height: high + 2 * above)
         } else { paperView.removeFromSuperview() }
         writer.blocks.place()
+        comeBack()
     }
 
     /// The page's own scroll view: under the glass on top the words fade as in every other list.
@@ -142,6 +162,21 @@ final class NoteTextView: UITextView, UITextViewDelegate, UIGestureRecognizerDel
         writer.tools.writing = isFirstResponder
     }
 
+    // MARK: Scrolling while words are chosen
+
+    private lazy var drift = NoteDrift(self)
+
+    /// A finger pulls the selection. The strip of text under it is moved by the system's own recognisers, not by the scrolling one.
+    private var choosing: Bool {
+        selectedRange.length > 0 && !isTracking
+            && (gestureRecognizers ?? []).contains { $0 !== panGestureRecognizer && $0 !== tap && ($0.state == .began || $0.state == .changed) }
+    }
+
+    /// At the edge the system asks again and again to go to the end of the text, faster and faster. It goes there at the chosen pace.
+    override func setContentOffset(_ to: CGPoint, animated: Bool) {
+        if animated, choosing { drift.go(to: to.y) } else { super.setContentOffset(to, animated: animated) }
+    }
+
     // MARK: Typing
 
     func textView(_ view: UITextView, shouldChangeTextIn r: NSRange, replacementText text: String) -> Bool { writer.mayChange(r, to: text) }
@@ -151,11 +186,15 @@ final class NoteTextView: UITextView, UITextViewDelegate, UIGestureRecognizerDel
     func textViewDidEndEditing(_ view: UITextView) { writer.tools.writing = false; formatsShown = false }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)) && UIPasteboard.general.hasImages { return true }
+        if action == #selector(paste(_:)) && isEditable && UIPasteboard.general.hasImages { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 
+    override func copy(_ sender: Any?) { if !writer.copyChosen() { super.copy(sender) } }
+    override func cut(_ sender: Any?) { if !isEditable || !writer.cutChosen() { super.cut(sender) } }
+
     override func paste(_ sender: Any?) {
+        if isEditable, writer.pasteRich() { return }
         guard !UIPasteboard.general.hasStrings, let image = UIPasteboard.general.image, let data = image.jpegData(compressionQuality: 0.9) else { return super.paste(sender) }
         Task { if let line = await NotePictures.add(data, locked: writer.locked) { writer.insert([line]) } }
     }
@@ -311,9 +350,28 @@ final class NoteTextView: NSTextView, NSTextViewDelegate {
     }
     var textStart: CGPoint { textContainerOrigin }
 
+    /// Where the first line that is seen begins; 0 at the top.
+    var topLine: Int {
+        let y = visibleRect.minY - textContainerOrigin.y
+        guard y > 8, writer.storage.length > 0 else { return 0 }
+        return writer.layout.characterIndexForGlyph(at: writer.layout.glyphIndex(for: CGPoint(x: 0, y: y), in: writer.container))
+    }
+    /// The line to go to once the page has its size.
+    var returnTo: Int? { didSet { needsLayout = true } }
+
+    private func comeBack() {
+        guard let at = returnTo, window != nil, let clip = enclosingScrollView?.contentView, clip.bounds.height > 0 else { return }
+        returnTo = nil
+        guard at > 0, at < writer.storage.length else { return }
+        writer.layout.ensureLayout(for: writer.container)
+        let line = writer.layout.lineFragmentRect(forGlyphAt: writer.layout.glyphIndexForCharacter(at: at), effectiveRange: nil)
+        DispatchQueue.main.async { [weak self] in self?.scroll(CGPoint(x: 0, y: line.minY + (self?.textContainerOrigin.y ?? 0))) }
+    }
+
     override func layout() {
         super.layout()
         writer?.blocks.place()
+        if writer != nil { comeBack() }
     }
 
     override func draw(_ dirty: NSRect) {
@@ -365,6 +423,24 @@ final class NoteTextView: NSTextView, NSTextViewDelegate {
         return menu
     }
 
+    // MARK: Scrolling while words are chosen
+
+    private var driftedAt: TimeInterval = 0
+
+    /// No further at once than the chosen pace allows.
+    override func autoscroll(with event: NSEvent) -> Bool {
+        guard let scroll = enclosingScrollView else { return super.autoscroll(with: event) }
+        let clip = scroll.contentView, was = clip.bounds.origin, now = ProcessInfo.processInfo.systemUptime
+        let did = super.autoscroll(with: event)
+        let most = NoteScrollPace.now * CGFloat(min(max(now - driftedAt, 1.0 / 120), 0.1)), way = clip.bounds.origin.y - was.y
+        driftedAt = now
+        if did, abs(way) > most {
+            clip.scroll(to: CGPoint(x: clip.bounds.origin.x, y: was.y + (way > 0 ? most : -most)))
+            scroll.reflectScrolledClipView(clip)
+        }
+        return did
+    }
+
     // MARK: Typing
 
     func textView(_ view: NSTextView, shouldChangeTextIn r: NSRange, replacementString text: String?) -> Bool {
@@ -386,7 +462,11 @@ final class NoteTextView: NSTextView, NSTextViewDelegate {
     override func insertTab(_ sender: Any?) { writer.indent(by: 1) }
     override func insertBacktab(_ sender: Any?) { writer.indent(by: -1) }
 
+    override func copy(_ sender: Any?) { if !writer.copyChosen() { super.copy(sender) } }
+    override func cut(_ sender: Any?) { if !isEditable || !writer.cutChosen() { super.cut(sender) } }
+
     override func paste(_ sender: Any?) {
+        if isEditable, writer.pasteRich() { return }
         let board = NSPasteboard.general
         guard board.string(forType: .string) == nil, let data = board.data(forType: .png) ?? board.data(forType: .tiff) else { return pasteAsPlainText(sender) }
         Task { if let line = await NotePictures.add(data, locked: writer.locked) { writer.insert([line]) } }

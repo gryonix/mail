@@ -30,7 +30,7 @@
 "Переводить на" = "Traducir a";
 "Как в системе" = "Como en el sistema";
 "Переводить автоматически" = "Traducir automáticamente";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "La traducción la hace el modelo de Apple en el dispositivo: los correos no se envían a ningún sitio. Automáticamente, un correo se traduce solo a un idioma distinto del seleccionado aquí.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automáticamente, un correo se traduce solo a un idioma distinto del seleccionado aquí.";
 "1 строка" = "1 línea";
 "10 секунд" = "10 segundos";
 "2 строки" = "2 líneas";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Recordarme felicitar";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "A las 17:00 del cumpleaños, si aún no has felicitado. Desde la notificación puedes llamar o escribir.";
 "Дни рождения" = "Cumpleaños";
+"Приложение карт" = "App de mapas";
+"Место в списке и письме" = "Posición en listas y mensajes";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Una lista y un mensaje largo se abren donde lo dejaste, también después de cerrar la app. Una lista que dejaste hace más de una hora se abre por el principio. Si se desactiva, todo se abre siempre por el principio.";
+"Возвращаться к месту, где остановились" = "Volver a donde lo dejé";
+"Категории в стиле Liquid Glass" = "Categorías en Liquid Glass";
+"Использованные коды и ссылки" = "Códigos y enlaces usados";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Cuando se copia el código de un correo o se abre su enlace de acceso, el correo va a la papelera en cuanto sales de él. Los correos con bandera se quedan.";
+"Размытый фон шапки" = "Cabecera desenfocada";
+"Показывать категории" = "Mostrar categorías";

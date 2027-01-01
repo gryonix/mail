@@ -44,6 +44,8 @@ struct CalendarScreen: View {
     @State private var dayFocus = 0
     @State private var sheet: CalSheet?
     @State private var openEvent: CalEvent?
+    /// Built for one event: the calendar is not seen before it.
+    @State private var waits = CalendarStore.shared.pendingEventID != nil || KeptPlace.keeps("calendar") && KeptPlace.read("calendarEvent", String.self) != nil
     @State private var width: CGFloat = 390
     /// The screen's y where the bottom bar (and the tab bar under it) begins.
     @State private var barTop: CGFloat = .infinity
@@ -141,8 +143,9 @@ struct CalendarScreen: View {
         }
         .task { await model.start() }
         .keeps(place) { last in
-            if last.day != selected { selected = last.day }
-            if level == .month, last.month != shownMonth { monthJump = MonthJump(month: last.month, animated: false) }
+            let another = last.day != selected
+            if another { selected = last.day }
+            if level == .month, another || last.month != shownMonth { monthJump = MonthJump(month: last.month, animated: false) }
         }
         .onAppear { if level != .month { settle(on: level) } }
         .task { if index.year(of: firstMonth) != index.year(of: index.index(of: .now)) { await model.ensure(around: index.year(of: firstMonth)) } }
@@ -195,11 +198,11 @@ struct CalendarScreen: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .calendars:
-                CalendarsSheet(model: model)
+                CalendarsSheet(model: model).grown("calendar.calendars")
             case .invitations:
-                InvitationsSheet(model: model)
+                InvitationsSheet(model: model).grown("calendar.invitations")
             case .newEvent(let day):
-                NewItemSheet(model: model, draft: .new(on: day, model: model), hasTime: false) { sheet = nil }
+                NewItemSheet(model: model, draft: .new(on: day, model: model), hasTime: false) { sheet = nil }.grown("calendar.new")
             case .newEventAt(let start):
                 NewItemSheet(model: model, draft: .new(starting: start, model: model), hasTime: true) { sheet = nil }
             case .from(let input):
@@ -209,7 +212,22 @@ struct CalendarScreen: View {
                 }
             }
         }
+        .modifier(WaitsForPlace(on: waits))
         .calendarEventSheet(model: model, event: $openEvent)
+        // The event that was open when the app was closed.
+        .task {
+            if let id: String = KeptPlace.read("calendarEvent"), KeptPlace.keeps("calendar"), model.pendingEventID == nil, openEvent == nil { model.pendingEventID = id }
+        }
+        .onChange(of: openEvent.map { "\($0.eventID)|\(Int($0.start.timeIntervalSince1970))" }) { _, id in
+            if let id, KeptPlace.keeps("calendar") { KeptPlace.write("calendarEvent", id) } else { KeptPlace.forget("calendarEvent") }
+        }
+        .onChange(of: KeptPlace.shared.left["calendar"]) {
+            openEvent = nil
+            selected = Calendar.current.startOfDay(for: .now)
+            shownMonth = index.index(of: selected)
+            monthJump = MonthJump(month: shownMonth, day: selected, animated: false)
+            go(.month, jumped: true)
+        }
         // Asked for in the menu of the tab.
         .onChange(of: model.wish, initial: true) { _, wish in
             guard let wish else { return }
@@ -224,14 +242,22 @@ struct CalendarScreen: View {
         // (the app was not running), so ask for a few seconds.
         .task(id: model.pendingEventID) {
             guard let id = model.pendingEventID else { return }
-            for _ in 0..<20 {
+            let still = MailStore.shared.isArriving || waits
+            // Until the event's page lies over it: a picture later than the page is asked for.
+            defer { Task { try? await Task.sleep(for: .milliseconds(150)); waits = false } }
+            for step in 0..<60 {
                 if let e = model.event(islandID: id) {
-                    selected = Calendar.current.startOfDay(for: e.start)
-                    openEvent = e
+                    var how = Transaction()
+                    how.disablesAnimations = still
+                    if still { Arrival.still() }
+                    withTransaction(how) {
+                        selected = Calendar.current.startOfDay(for: e.start)
+                        openEvent = e
+                    }
                     model.pendingEventID = nil
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(step < 40 ? 50 : 400))
                 if Task.isCancelled { return }
             }
             model.pendingEventID = nil
@@ -275,6 +301,7 @@ struct CalendarScreen: View {
                               if level == .year { Task { await model.ensure(around: year) } }
                           },
                           places: places, pose: yearPose)
+                    .equatable()
                     .scaleEffect(1 + (yearPose.scale - 1) * monthPose.grown, anchor: .topLeading)
                     .offset(x: yearPose.place.x * monthPose.grown, y: yearPose.place.y * monthPose.grown)
                     .opacity(yearSeen)
@@ -353,7 +380,9 @@ struct CalendarScreen: View {
         yearPose.small = up ? 0 : 1
         let row = places.rowHeight
         // The middle of the first row of numbers, under the letters.
-        let first = MonthIndex.headerHeight + LevelPlaces.numberInRow
+        // The month does not always stand at its top: this one has today in the middle.
+        let first = MonthIndex.headerHeight + LevelPlaces.numberInRow + index.top(of: shownMonth, rowHeight: row)
+            - (up ? places.monthY : places.landing(shownMonth, day: nil, index: index))
         let down = YearLayout.dayRow / row
         monthPose.scale = CGSize(width: small.width / max(places.width, 1), height: down)
         monthPose.place = CGPoint(x: small.x, y: small.y - places.letters - first * down)
@@ -646,12 +675,13 @@ struct CalendarScreen: View {
                 }
                 .frame(width: 50, height: 50)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
+            .frosted(.regular.interactive(), in: .circle)
             .accessibilityLabel("Сегодня")
             Spacer(minLength: 8)
             HStack(spacing: 6) {
                 Button { sheet = .calendars } label: { Image(systemName: "calendar").frame(width: 48, height: 50) }
                     .accessibilityLabel("Календари")
+                    .grows("calendar.calendars", corner: 24)
                     // Held down: the island's switch, where it is wanted at once.
                     .contextMenu {
                         Toggle("Dynamic Island", isOn: Binding(get: { CalendarIsland.master }, set: { CalendarIsland.setMaster($0) }))
@@ -673,13 +703,15 @@ struct CalendarScreen: View {
                         }
                 }
                 .accessibilityLabel("Приглашения")
+                .grows("calendar.invitations", corner: 24)
             }
             .padding(.horizontal, 8)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .frosted(.regular.interactive(), in: .capsule)
             Spacer(minLength: 8)
             NewEventMenu { sheet = .newEvent(selected) } give: { sheet = .from($0) } label: { Image(systemName: "plus").frame(width: 50, height: 50) }
-                .glassEffect(.regular.interactive(), in: .circle)
+                .frosted(.regular.interactive(), in: .circle)
                 .accessibilityLabel("Новое событие")
+                .grows("calendar.new", corner: 25)
         }
         .font(.title3)
         .foregroundStyle(.primary)

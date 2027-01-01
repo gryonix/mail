@@ -11,8 +11,10 @@
 
 mod graph;
 mod carry;
+mod copying;
 mod manage;
 mod reminders;
+pub use copying::{CopyMark, CopyRefused, CopyStep};
 pub use reminders::{ReminderInput, ReminderRecord};
 
 use std::collections::HashMap;

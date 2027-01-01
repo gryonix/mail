@@ -77,20 +77,24 @@ struct GlobalSearch: View {
             // In the iPad's top bar an active field took the place of the tabs, and nothing led out of it.
             .searchable(text: $query, placement: tabsOnTop ? .navigationBarDrawer(displayMode: .always) : .automatic, prompt: "Поиск")
             .searchPresentationToolbarBehavior(tabsOnTop ? .avoidHidingContent : .automatic)
-            .safeAreaBar(edge: .top) { if !needle.isEmpty { KindBar(kind: $kind).transition(.opacity) } }
+            .topBar() { if !needle.isEmpty { KindBar(kind: $kind).transition(.opacity) } }
             .animation(Motion.smooth, value: needle.isEmpty)
             .searchFocused(focused)
             .onAppear { SpareLetterView.prepare() }
             .task { await NotesStore.shared.load(); await PeopleStore.shared.load() }
+            .onChange(of: store.spokenSearch, initial: true) { _, said in
+                guard let said else { return }
+                (query, kind, store.spokenSearch) = (said, .everything, nil)
+            }
             .task(id: "\(needle)|\(kind.rawValue)") { await run() }
             .navigationDestination(item: Binding(
                 get: { ownsDetail ? store.selectedMessage : nil },
                 set: { store.selectedMessage = $0 })
             ) { message in
-                MessageDetail(message: message)
+                MessageDetail(message: message).grown(Grow.letter(message))
             }
             .calendarEventSheet(model: calendar, event: $open)
-            .sheet(item: $editingReminder) { r in ReminderEditorSheet(draft: r) { editingReminder = nil } }
+            .sheet(item: $editingReminder) { r in ReminderEditorSheet(draft: r) { editingReminder = nil }.grown(Grow.reminder(r)) }
         }
     }
 
@@ -100,7 +104,7 @@ struct GlobalSearch: View {
         if !events.isEmpty {
             Section {
                 ForEach(showAllEvents ? events : Array(events.prefix(previewCount))) { e in
-                    Button { open = e } label: { CalendarEventRow(event: e, showsDate: true) }
+                    Button { open = e } label: { CalendarEventRow(event: e, showsDate: true).grows(Grow.event(e)) }
                         .buttonStyle(.plain)
                 }
             } header: {
@@ -156,7 +160,7 @@ struct GlobalSearch: View {
         if !mail.isEmpty || askingServers {
             Section {
                 ForEach(showAllMail || kind == .mail ? mail : Array(mail.prefix(previewCount)), id: \.self) { m in
-                    Button { store.selectedMessage = m } label: { MessageRow(message: m).environment(\.rowFacts, RowFacts(store)) }
+                    Button { store.selectedMessage = m } label: { MessageRow(message: m).environment(\.rowFacts, RowFacts(store)).grows(Grow.letter(m)) }
                         .buttonStyle(.plain)
                 }
                 if askingServers { ServerSearchRow() }
@@ -267,35 +271,18 @@ struct GlobalSearch: View {
         if !Task.isCancelled { withAnimation(Motion.smooth) { askingServers = false } }
     }
 }
-/// What to look through. Seven words do not fit a phone side by side, so the bar is as wide as they need
-/// and moves under the finger; the chosen word comes to the middle.
+/// What to look through. Seven words do not fit a phone side by side: they stand in a bar that moves under the finger.
 private struct KindBar: View {
     @Binding var kind: SearchEverything.Kind
-    @State private var position = ScrollPosition(edge: .leading)
-    @State private var whole: CGFloat = 0
-    @State private var seen: CGFloat = 0
 
-    private static let kinds: [(SearchEverything.Kind, LocalizedStringKey)] = [
-        (.everything, "Всё"), (.mail, "Письма"), (.events, "События"), (.reminders, "Напоминания"), (.notes, "Заметки"), (.contacts, "Контакты"), (.folders, "Папки"),
+    private static let kinds: [(SearchEverything.Kind, String)] = [
+        (.everything, String(localized: "Всё")), (.mail, String(localized: "Письма")), (.events, String(localized: "События")), (.reminders, String(localized: "Напоминания")), (.notes, String(localized: "Заметки")), (.contacts, String(localized: "Контакты")), (.folders, String(localized: "Папки")),
     ]
 
     var body: some View {
-        ScrollView(.horizontal) {
-            Picker("Поиск", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
-                .padding(.horizontal, 16)
-                .containerRelativeFrame(.horizontal, alignment: .center) { width, _ in max(width, whole + 32) }
-        }
-        .scrollIndicators(.hidden)
-        .scrollPosition($position)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { seen = $0 }
-        .padding(.vertical, 6)
-        .onChange(of: kind) {
-            guard whole + 32 > seen, let i = Self.kinds.firstIndex(where: { $0.0 == kind }) else { return }
-            let middle = 16 + whole * (CGFloat(i) + 0.5) / CGFloat(Self.kinds.count) - seen / 2
-            withAnimation(Motion.smooth) { position.scrollTo(x: min(max(middle, 0), whole + 32 - seen)) }
-        }
+        GlassStripBar(titles: Self.kinds.map(\.1), chosen: Self.kinds.firstIndex { $0.0 == kind } ?? 0) { kind = Self.kinds[$0].0 }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
     }
 }
 #endif

@@ -270,7 +270,10 @@ struct NoteLine: Codable, Hashable, Sendable {
 
     var kind = Kind.body
     var done = false
+    /// How deep a point of a list lies; of any other line, how far its first row is moved in, as at the start of a paragraph.
     var indent = 0
+    /// The line stands at the right edge; nil is the usual one. Not for lists, whose marks stand at the left.
+    var right: Bool?
     var runs: [NoteRun] = []
     /// A picture, by its name among the files of the notes, and its size.
     var file: String?
@@ -314,13 +317,14 @@ struct NoteLine: Codable, Hashable, Sendable {
     }
 
     // Only what differs from an ordinary line is written; what is not there is ordinary.
-    private enum Keys: String, CodingKey { case kind, done, indent, runs, file, width, height, size, name, seconds, scan, cells, folded }
+    private enum Keys: String, CodingKey { case kind, done, indent, right, runs, file, width, height, size, name, seconds, scan, cells, folded }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .body
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         indent = try c.decodeIfPresent(Int.self, forKey: .indent) ?? 0
+        right = try c.decodeIfPresent(Bool.self, forKey: .right)
         runs = try c.decodeIfPresent([NoteRun].self, forKey: .runs) ?? []
         file = try c.decodeIfPresent(String.self, forKey: .file)
         width = try c.decodeIfPresent(Double.self, forKey: .width)
@@ -338,6 +342,7 @@ struct NoteLine: Codable, Hashable, Sendable {
         if kind != .body { try c.encode(kind, forKey: .kind) }
         if done { try c.encode(done, forKey: .done) }
         if indent > 0 { try c.encode(indent, forKey: .indent) }
+        try c.encodeIfPresent(right, forKey: .right)
         if !runs.isEmpty { try c.encode(runs, forKey: .runs) }
         try c.encodeIfPresent(file, forKey: .file)
         try c.encodeIfPresent(width, forKey: .width)

@@ -10,6 +10,14 @@ final class NotesMail {
     private struct Seen: Codable { let note: String; let at: Double }
 
     private(set) var on = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    /// Read and written for a copy between accounts, while the switch "Notes" of the mailbox is off: shown nowhere.
+    private var quiet = Set(UserDefaults.standard.stringArray(forKey: quietKey) ?? []).subtracting(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    private static let quietKey = "notesCopyMailboxes"
+    private func holds(_ account: String) -> Bool { on.contains(account) || quiet.contains(account) }
+    private func remember() {
+        UserDefaults.standard.set(on.sorted(), forKey: Self.key)
+        UserDefaults.standard.set(quiet.sorted(), forKey: Self.quietKey)
+    }
     /// Why a mailbox did not answer, for its settings.
     private(set) var problem: [String: String] = [:]
     @ObservationIgnored private var busy: Set<String> = []
@@ -22,22 +30,42 @@ final class NotesMail {
     var accounts: [AccountConfig] { MailStore.shared.allAccounts.filter { on.contains($0.id) && Self.can($0) } }
 
     func set(_ account: String, _ shown: Bool) {
-        if shown { on.insert(account) } else { on.remove(account) }
-        UserDefaults.standard.set(on.sorted(), forKey: Self.key)
+        if shown { on.insert(account); quiet.remove(account) } else {
+            on.remove(account)
+            // A copy goes on without being shown.
+            if AccountCopy.notes.needs(account) { quiet.insert(account) }
+        }
+        remember()
         problem[account] = nil
         Task {
             await NotesStore.shared.load()
             await sync(account)
             // Off: the server keeps them, this device does not.
-            if !on.contains(account) { forget(account) }
+            if !holds(account) { forget(account) }
         }
     }
+
+    /// For a copy: read and written from now on, and shown only if it is already. What is wrong, or nil.
+    func reach(_ account: String) async -> String? {
+        guard !holds(account) else { return nil }
+        quiet.insert(account)
+        await NotesStore.shared.load()
+        await sync(account)
+        if let why = problem[account] { quiet.remove(account); forget(account); return why }
+        remember()
+        return nil
+    }
+
+    /// No copy needs it any more.
+    func release(_ account: String) { if quiet.contains(account), !AccountCopy.notes.needs(account) { forget(account) } }
 
     /// The mailbox is gone from the app, or its notes are not wanted here.
     func forget(_ account: String) {
         NotesStore.shared.forget(account: account)
         waiting.removeValue(forKey: account)?.cancel()
-        if on.remove(account) != nil { UserDefaults.standard.set(on.sorted(), forKey: Self.key) }
+        on.remove(account)
+        quiet.remove(account)
+        remember()
         UserDefaults.standard.removeObject(forKey: Self.seenKey(account))
     }
 
@@ -53,7 +81,7 @@ final class NotesMail {
     func syncAll() async {
         guard NotesStore.shared.loaded else { return }
         await withTaskGroup(of: Void.self) { group in
-            for a in accounts { group.addTask { await self.sync(a.id) } }
+            for a in MailStore.shared.allAccounts where holds(a.id) && Self.can(a) { group.addTask { await self.sync(a.id) } }
         }
     }
 

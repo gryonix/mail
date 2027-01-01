@@ -30,7 +30,7 @@
 "Переводить на" = "Tłumacz na";
 "Как в системе" = "Jak w systemie";
 "Переводить автоматически" = "Tłumacz automatycznie";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Tłumaczenie wykonuje model Apple na urządzeniu: wiadomości nigdzie nie są wysyłane. Automatycznie wiadomość jest tłumaczona tylko na inny język niż wybrany tutaj.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatycznie wiadomość jest tłumaczona tylko na inny język niż wybrany tutaj.";
 "1 строка" = "1 wiersz";
 "10 секунд" = "10 sekund";
 "2 строки" = "2 wiersze";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Przypomnij o życzeniach";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "O 17:00 w dniu urodzin, jeśli życzenia nie zostały jeszcze złożone. Z powiadomienia można zadzwonić lub napisać.";
 "Дни рождения" = "Urodziny";
+"Приложение карт" = "Aplikacja map";
+"Место в списке и письме" = "Miejsce na liście i w wiadomości";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Lista i długa wiadomość otwierają się tam, gdzie skończono, także po zamknięciu aplikacji. Lista opuszczona ponad godzinę temu otwiera się od góry. Po wyłączeniu wszystko zawsze otwiera się od góry.";
+"Возвращаться к месту, где остановились" = "Wracaj do miejsca, w którym skończono";
+"Категории в стиле Liquid Glass" = "Kategorie w stylu Liquid Glass";
+"Использованные коды и ссылки" = "Użyte kody i linki";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Gdy kod z wiadomości zostanie skopiowany lub link logowania otwarty, wiadomość trafia do kosza, gdy ją zamkniesz. Oflagowane wiadomości zostają.";
+"Размытый фон шапки" = "Rozmyty nagłówek";
+"Показывать категории" = "Pokaż kategorie";

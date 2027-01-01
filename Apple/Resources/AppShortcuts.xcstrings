@@ -929,118 +929,234 @@
         }
       }
     },
-    "Открой все входящие в ${applicationName}": {
+    "Новое напоминание в ${applicationName}": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open all inboxes in ${applicationName}"
+            "value": "New reminder in ${applicationName}"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne alle Posteingänge in ${applicationName}"
+            "value": "Neue Erinnerung in ${applicationName}"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvre toutes les boîtes de réception dans ${applicationName}"
+            "value": "Nouveau rappel dans ${applicationName}"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre todas las bandejas de entrada en ${applicationName}"
+            "value": "Nuevo recordatorio en ${applicationName}"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri tutta la posta in arrivo in ${applicationName}"
+            "value": "Nuovo promemoria in ${applicationName}"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "${applicationName}ですべての受信箱を開いて"
+            "value": "${applicationName}で新規リマインダー"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open alle postvakken IN in ${applicationName}"
+            "value": "Nieuwe herinnering in ${applicationName}"
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre todas as caixas de entrada em ${applicationName}"
+            "value": "Novo lembrete em ${applicationName}"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在${applicationName}中打开所有收件箱"
+            "value": "在${applicationName}中新建提醒事项"
           }
         }
       }
     },
-    "Отправь письмо в ${applicationName}": {
+    "Напомни мне в ${applicationName}": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send a message in ${applicationName}"
+            "value": "Remind me in ${applicationName}"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sende eine Nachricht in ${applicationName}"
+            "value": "Erinnere mich in ${applicationName}"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envoie un message dans ${applicationName}"
+            "value": "Rappelle-moi dans ${applicationName}"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envía un mensaje en ${applicationName}"
+            "value": "Recuérdame en ${applicationName}"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invia un messaggio in ${applicationName}"
+            "value": "Ricordami in ${applicationName}"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "${applicationName}でメッセージを送信して"
+            "value": "${applicationName}でリマインドして"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verstuur een bericht in ${applicationName}"
+            "value": "Herinner me in ${applicationName}"
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envia uma mensagem em ${applicationName}"
+            "value": "Lembra-me em ${applicationName}"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在${applicationName}中发送邮件"
+            "value": "在${applicationName}中提醒我"
+          }
+        }
+      }
+    },
+    "Новая заметка в ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New note in ${applicationName}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Notiz in ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle note dans ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva nota en ${applicationName}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova nota in ${applicationName}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}で新規メモ"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe notitie in ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova nota em ${applicationName}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在${applicationName}中新建备忘录"
+          }
+        }
+      }
+    },
+    "Создай заметку в ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a note in ${applicationName}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstelle eine Notiz in ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crée une note dans ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una nota en ${applicationName}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una nota in ${applicationName}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}でメモを作成"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak een notitie in ${applicationName}"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cria uma nota em ${applicationName}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在${applicationName}中创建备忘录"
           }
         }
       }

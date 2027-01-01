@@ -19,24 +19,28 @@ enum SettingsPlace: Hashable {
     case sync
     /// The person's own card.
     case myData
-    case delivery, list, swipes, reading, compose, senders
+    case delivery, list, swipes, reading, compose, senders, newsletters
     case sections, calendar, reminders, notes, contacts, island
-    case intelligence, exchange, general, privacy
+    case intelligence, siri, exchange, general, privacy
 
     struct Group: Identifiable {
         let id: String, title: String, note: String, places: [SettingsPlace]
     }
 
+    @MainActor static func all(_ store: MailStore) -> [SettingsPlace] { [.myData, .sync] + store.allAccounts.map { .mailbox($0.id) } + groups.flatMap(\.places) }
+    /// What a page is remembered by.
+    var key: String { if case .mailbox(let id) = self { "mailbox|" + id } else { "\(self)" } }
+
     @MainActor static var groups: [Group] {
         [Group(id: "mail", title: String(localized: "Почта"),
                note: String(localized: "Как приходят и выглядят письма во всех ящиках. То, что у ящика своё (имя, подпись, сервер), — на его странице."),
-               places: [.delivery, .list, .swipes, .reading, .compose, .senders]),
+               places: [.delivery, .list, .swipes, .reading, .compose, .senders, .newsletters]),
          Group(id: "sections", title: String(localized: "Разделы"),
                note: String(localized: "Какие разделы есть в приложении, в каком порядке они стоят и как работает каждый из них."),
                places: [.sections, .calendar, .reminders, .notes, .contacts] + islandPage),
          Group(id: "app", title: String(localized: "Приложение"),
                note: String(localized: "ИИ работает прямо на устройстве. «Импорт и экспорт»: календари, списки, заметки и контакты из других приложений и обратно."),
-               places: [.intelligence, .exchange] + ownPages + [.privacy])]
+               places: [.intelligence, .siri, .exchange] + ownPages + [.privacy])]
     }
 
     #if os(macOS)
@@ -55,6 +59,7 @@ enum SettingsPlace: Hashable {
         case .reading: SettingsPages.word("Письма")
         case .compose: SettingsPages.word("Создание письма")
         case .senders: String(localized: "Отправители")
+        case .newsletters: String(localized: "Все рассылки")
         case .sections: String(localized: "Порядок разделов")
         case .calendar: String(localized: "Календарь")
         case .reminders: String(localized: "Напоминания")
@@ -62,6 +67,7 @@ enum SettingsPlace: Hashable {
         case .contacts: String(localized: "Контакты")
         case .island: "Dynamic Island"
         case .intelligence: String(localized: "ИИ и перевод")
+        case .siri: "Siri"
         case .sync: String(localized: "Синхронизация")
         case .myData: String(localized: "Мои данные")
         case .exchange: String(localized: "Импорт и экспорт")
@@ -80,6 +86,7 @@ enum SettingsPlace: Hashable {
         case .reading: "envelope.open"
         case .compose: "square.and.pencil"
         case .senders: "person.2"
+        case .newsletters: "newspaper"
         case .sections: "square.grid.2x2"
         case .calendar: "calendar"
         case .reminders: "checklist"
@@ -87,6 +94,7 @@ enum SettingsPlace: Hashable {
         case .contacts: "person.crop.circle"
         case .island: "platter.filled.top.iphone"
         case .intelligence: "sparkles"
+        case .siri: "waveform"
         case .sync: "arrow.triangle.2.circlepath.icloud"
         case .myData: "person.text.rectangle"
         case .exchange: "arrow.up.arrow.down.square"
@@ -121,12 +129,14 @@ enum SettingsPlace: Hashable {
         case .sync: [String(localized: "Синхронизация через iCloud"), String(localized: "Устройства"), OwnPart.name, String(localized: "Календарь"), String(localized: "Напоминания"), String(localized: "Заметки"), String(localized: "Контакты"),
                      String(localized: "Перенос на другое устройство")]
         case .myData: [String(localized: "Моя карточка"), String(localized: "Дом"), String(localized: "Работа"), String(localized: "Мои места")]
+        case .sections: [KeptPlaceSection.title]
+        case .newsletters: [String(localized: "Отписаться")]
         case .senders: ["VIP", String(localized: "Заблокированные отправители"), String(localized: "Свои адреса")]
         case .calendar: [String(localized: "Календарь по умолчанию"), String(localized: "Календари")]
         case .exchange: [String(localized: "Календарь"), String(localized: "Напоминания"), String(localized: "Заметки"), String(localized: "Контакты"),
-                         String(localized: "Импортировать из Apple"), String(localized: "Импортировать заметки"), String(localized: "Импортировать из файла"), String(localized: "Экспортировать всё"), String(localized: "Постоянный доступ")]
+                         String(localized: "Импортировать из Apple"), String(localized: "Импортировать заметки"), String(localized: "Импортировать из файла"), String(localized: "Экспортировать всё"), String(localized: "Резервная копия"), String(localized: "Постоянный доступ")]
         case .island: [String(localized: "Порядок строк")]
-        case .intelligence: [String(localized: "Пример ответа"), String(localized: "Словарь"), String(localized: "Избранные языки")]
+        case .intelligence: [String(localized: "Пример ответа"), String(localized: "Словарь"), String(localized: "Избранные языки"), String(localized: "Переводчик"), String(localized: "Загруженные языки")]
         default: []
         }
     }
@@ -177,11 +187,12 @@ struct SettingsPageView: View {
                 }
                 OwnAddressesSection()
             }
+        case .newsletters: NewslettersPage()
         case .sections:
             #if os(iOS)
-            List { SectionsList() }.environment(\.editMode, .constant(.active))
+            List { SectionsList(); KeptPlaceSection() }.environment(\.editMode, .constant(.active))
             #else
-            Form { SectionsList() }
+            Form { SectionsList(); KeptPlaceSection() }
             #endif
         case .calendar: CalendarSettingsPage()
         case .reminders: Form { SettingsBlocks(file: "Reminders") }
@@ -194,6 +205,7 @@ struct SettingsPageView: View {
             EmptyView()
             #endif
         case .intelligence: AISettingsView()
+        case .siri: SiriPage()
         case .sync: SyncPage()
         case .myData: MyDataPage()
         case .exchange: ExchangePage()
@@ -296,6 +308,10 @@ private struct NotesSettingsPage: View {
             } footer: {
                 Text(lock.problem ?? String(localized: "Открыв одну защищённую заметку, вы открываете все. Они закрываются замком вверху списка, вместе с экраном устройства или по времени без действий, которое вы выберете."))
             }
+            #if os(iOS)
+            Section { NavigationLink { NoteBarPage() } label: { Label("Панель заметок", systemImage: "slider.horizontal.3") } }
+            #endif
+            NoteScrollPaceRow()
             SettingsBlocks(file: "Notes", without: [NotesLock.wayKey, NotesLock.faceKey])
         }
         .task { await NotesStore.shared.load() }
@@ -419,7 +435,12 @@ struct SettingsHome: View {
     @MainActor @Observable
     final class Trail {
         static let shared = Trail()
-        var path: [SettingsPlace] = []
+        var path: [SettingsPlace] { didSet { if path != oldValue { KeptPlace.write("settings", path.map(\.key)) } } }
+
+        init() {
+            let all = SettingsPlace.all(MailStore.shared)
+            path = (KeptPlace.read("settings", [String].self) ?? []).compactMap { key in all.first { $0.key == key } }
+        }
     }
 
     var body: some View {
@@ -434,6 +455,7 @@ struct SettingsHome: View {
             .modifier(PullToSearch(open: $searching))
             .navigationDestination(for: SettingsPlace.self) { SettingsPageView(place: $0) }
         }
+        .onChange(of: KeptPlace.shared.left["settings"]) { trail.path = []; query = ""; searching = false }
         .onChange(of: store.requestedSettings, initial: true) { _, to in
             guard let to else { return }
             store.requestedSettings = nil
@@ -508,21 +530,18 @@ struct SettingsView: View {
         .frame(minWidth: 780, idealWidth: 860, minHeight: 520, idealHeight: 660)
         .background(OneLineToolbar())
         .sheet(isPresented: $adding) { AddAccountSheet() }
-        .onAppear { if place == nil { place = Self.all(store).first { Self.key($0) == kept } ?? Self.all(store).first } }
+        .onAppear { if place == nil { place = SettingsPlace.all(store).first { $0.key == kept } ?? SettingsPlace.all(store).first } }
         .onChange(of: store.requestedSettings, initial: true) { _, to in
             guard let to else { return }
             store.requestedSettings = nil
             if to != .home { place = to }
         }
-        .onChange(of: place) { _, now in if let now { kept = Self.key(now) } }
+        .onChange(of: place) { _, now in if let now { kept = now.key } }
         // The mailbox on the page is gone.
         .onChange(of: store.allAccounts.map(\.id)) { _, ids in
-            if case .mailbox(let id) = place, !ids.contains(id) { place = Self.all(store).first }
+            if case .mailbox(let id) = place, !ids.contains(id) { place = SettingsPlace.all(store).first }
         }
     }
-
-    static func all(_ store: MailStore) -> [SettingsPlace] { [.myData, .sync] + store.allAccounts.map { .mailbox($0.id) } + SettingsPlace.groups.flatMap(\.places) }
-    static func key(_ p: SettingsPlace) -> String { if case .mailbox(let id) = p { "mailbox|" + id } else { "\(p)" } }
 
     @ViewBuilder private var pages: some View {
         Section {

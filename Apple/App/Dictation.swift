@@ -18,8 +18,9 @@ final class Dictation {
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var tapped = false
-    @ObservationIgnored private var feed: AsyncStream<AnalyzerInput>.Continuation?
-    @ObservationIgnored private var analyzer: SpeechAnalyzer?
+    /// What hears: Apple's analyser, or before iOS 26 the older recogniser.
+    @ObservationIgnored private var endFeed: (() -> Void)?
+    @ObservationIgnored private var endHearing: ((_ keep: Bool) async -> Void)?
     @ObservationIgnored private var reading: Task<Void, Never>?
     /// Goes up with every start and stop: what an earlier start was still waiting for is then dropped.
     @ObservationIgnored private var turn = 0
@@ -30,7 +31,14 @@ final class Dictation {
 
     /// The person's languages first, then the others the system can hear.
     static func languages() async -> (own: [Locale], others: [Locale]) {
-        let all = await DictationTranscriber.supportedLocales
+        let all: [Locale]
+        if #available(iOS 26.0, *) { all = await DictationTranscriber.supportedLocales } else {
+            #if os(iOS)
+            all = OldEar.languages
+            #else
+            all = []
+            #endif
+        }
         var own: [Locale] = []
         for code in Locale.preferredLanguages {
             let wanted = Locale(identifier: code)
@@ -66,6 +74,12 @@ final class Dictation {
         state = .preparing
         guard await AVCaptureDevice.requestAccess(for: .audio) else { if mine == turn { state = .denied }; return }
         guard mine == turn else { return }
+        guard #available(iOS 26.0, *) else {
+            #if os(iOS)
+            await startOld(locale, hints: hints, mine: mine)
+            #endif
+            return
+        }
         do {
             let ear = DictationTranscriber(locale: locale, preset: .progressiveLongDictation)
             if let load = try await AssetInventory.assetInstallationRequest(supporting: [ear]) {
@@ -82,8 +96,12 @@ final class Dictation {
             let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
             try await analyzer.start(inputSequence: input)
             guard mine == turn else { await analyzer.cancelAndFinishNow(); return }
-            self.analyzer = analyzer
-            self.feed = feed
+            endFeed = { feed.finish() }
+            endHearing = { [weak self] keep in
+                guard keep else { return await analyzer.cancelAndFinishNow() }
+                try? await analyzer.finalizeAndFinishThroughEndOfInput()
+                await self?.reading?.value
+            }
             reading = Task { [weak self] in
                 do {
                     for try await result in ear.results {
@@ -97,7 +115,7 @@ final class Dictation {
                     self.state = .failed(error.localizedDescription)
                 }
             }
-            try listen(as: format, into: feed)
+            try listen(as: format) { feed.yield(AnalyzerInput(buffer: $0)) }
             state = .listening
             Haptics.play(.selection)
         } catch {
@@ -107,26 +125,48 @@ final class Dictation {
         }
     }
 
+    #if os(iOS)
+    private func startOld(_ locale: Locale, hints: [String], mine: Int) async {
+        guard await OldEar.allowed() else { if mine == turn { state = .denied }; return }
+        guard mine == turn else { return }
+        do {
+            guard let ear = OldEar(locale, hints: hints) else { throw CocoaError(.featureUnsupported) }
+            endHearing = { keep in if keep { await ear.finish() } else { ear.cancel() } }
+            ear.listen { [weak self] words, last in
+                guard let self, mine == self.turn else { return }
+                (self.settled, self.hearing) = last ? (words, "") : ("", words)
+            } failed: { [weak self] why in
+                guard let self, mine == self.turn, self.state == .listening else { return }
+                self.silence()
+                self.state = .failed(why)
+            }
+            try listen(as: nil, into: ear.tap)
+            state = .listening
+            Haptics.play(.selection)
+        } catch {
+            guard mine == turn else { return }
+            silence()
+            state = .failed(error.localizedDescription)
+        }
+    }
+    #endif
+
     /// Ends the listening and gives everything that was said, the last words included.
     @discardableResult
     func stop() async -> String {
         guard state != .off else { return text }
         let wasListening = state == .listening
         silence()
-        if wasListening, let analyzer {
-            try? await analyzer.finalizeAndFinishThroughEndOfInput()
-            await reading?.value
-        } else {
-            turn += 1
-            await analyzer?.cancelAndFinishNow()
-        }
-        analyzer = nil
+        if !wasListening { turn += 1 }
+        await endHearing?(wasListening)
+        endHearing = nil
         reading = nil
         state = .off
         return text
     }
 
-    private func listen(as format: AVAudioFormat, into feed: AsyncStream<AnalyzerInput>.Continuation) throws {
+    /// `wanted`: the sound the listener asks for; nil, as the microphone gives it.
+    private func listen(as wanted: AVAudioFormat?, into feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default, options: .duckOthers)
@@ -135,7 +175,7 @@ final class Dictation {
         #if DEBUG
         // `-debugDictationAudio <file>`: heard instead of the microphone, at the speed of speech.
         if let path = UserDefaults.standard.string(forKey: "debugDictationAudio") {
-            let file = try AVAudioFile(forReading: URL(fileURLWithPath: path)), own = file.processingFormat
+            let file = try AVAudioFile(forReading: URL(fileURLWithPath: path)), own = file.processingFormat, format = wanted ?? own
             guard let converter = AVAudioConverter(from: own, to: format) else { throw CocoaError(.featureUnsupported) }
             let tap = Self.tap(converter, format, feed) { [weak self] now in Task { @MainActor in self?.level = now } }
             Task {
@@ -147,7 +187,7 @@ final class Dictation {
             return
         }
         #endif
-        let mic = engine.inputNode, own = mic.outputFormat(forBus: 0)
+        let mic = engine.inputNode, own = mic.outputFormat(forBus: 0), format = wanted ?? own
         guard own.sampleRate > 0, own.channelCount > 0, let converter = AVAudioConverter(from: own, to: format) else { throw CocoaError(.featureUnsupported) }
         converter.primeMethod = .none
         let loud: @Sendable (Double) -> Void = { [weak self] now in Task { @MainActor in self?.level = now } }
@@ -158,7 +198,7 @@ final class Dictation {
     }
 
     /// Made outside the main actor: the microphone calls it on its own thread.
-    private nonisolated static func tap(_ converter: AVAudioConverter, _ format: AVAudioFormat, _ feed: AsyncStream<AnalyzerInput>.Continuation,
+    private nonisolated static func tap(_ converter: AVAudioConverter, _ format: AVAudioFormat, _ feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
                                         _ loud: @escaping @Sendable (Double) -> Void) -> AVAudioNodeTapBlock {
         { buffer, _ in
             let room = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate).rounded(.up)) + 16
@@ -169,7 +209,7 @@ final class Dictation {
                 defer { given = true }
                 return given ? nil : buffer
             }
-            if out.frameLength > 0 { feed.yield(AnalyzerInput(buffer: out)) }
+            if out.frameLength > 0 { feed(out) }
             guard let wave = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
             var sum: Float = 0
             for i in 0..<Int(buffer.frameLength) { sum += wave[i] * wave[i] }
@@ -181,8 +221,8 @@ final class Dictation {
     private func silence() {
         if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
         if engine.isRunning { engine.stop() }
-        feed?.finish()
-        feed = nil
+        endFeed?()
+        endFeed = nil
         level = 0
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

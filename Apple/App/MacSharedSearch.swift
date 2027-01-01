@@ -170,6 +170,14 @@ final class SharedSearch: NSObject {
         open()
     }
 
+    /// Words said to Siri.
+    func search(_ words: String) {
+        if panel?.isVisible == true { close() }
+        closed = .distantPast
+        MailStore.shared.spokenSearch = words
+        toggle(fromOutside: true)
+    }
+
     private func open() {
         let panel = SearchPanel(rootView: SharedSearchView(close: { [weak self] in self?.close() }).environment(MailStore.shared))
         panel.left = { [weak self] in self?.close() }
@@ -341,6 +349,7 @@ private struct SharedSearchView: View {
         .padding(30)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         .onAppear {
+            if let said = store.spokenSearch { (query, store.spokenSearch) = (said, nil) }
             typing = true
             #if DEBUG
             if !Self.debugQuery.isEmpty { query = Self.debugQuery }

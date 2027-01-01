@@ -246,6 +246,16 @@ fn decode_aliases(raw: &str) -> Vec<crate::model::SenderAlias> {
         .collect()
 }
 
+/// Somebody who wrote since a certain time.
+#[derive(Debug, Default)]
+pub struct SenderSince {
+    pub addr: String,
+    pub count: u32,
+    pub last_unix: i64,
+    /// Folder, number and the sender's name in it.
+    pub kept: Vec<(String, u32, String)>,
+}
+
 impl Store {
     /// `path` of ":memory:" gives a throwaway store — that is what the tests use.
     pub fn open(path: &str) -> Result<Self, MailError> {
@@ -1611,6 +1621,51 @@ impl Store {
 
     /// The message exactly as it arrived, if we still have it. This is what
     /// makes opening an attachment work on a plane.
+    /// Every sender since `since` with the number of their letters, the date of the last one, and the newest letters
+    /// of theirs that are kept whole: where to look whether it is a newsletter.
+    pub fn senders_since(&self, account_id: &str, since: i64) -> Result<Vec<SenderSince>, MailError> {
+        // Newest first, in one pass.
+        let mut all = self.db.prepare(
+            "SELECT lower(m.from_addr), m.message_id, m.mailbox, m.uid, m.from_name, m.date_unix,
+                    EXISTS (SELECT 1 FROM bodies b WHERE b.account_id = m.account_id AND b.mailbox = m.mailbox AND b.uid = m.uid)
+             FROM messages m JOIN mailboxes f ON f.account_id = m.account_id AND f.name = m.mailbox
+             WHERE m.account_id = ?1 AND m.date_unix >= ?2 AND m.from_addr <> '' AND f.role NOT IN ('sent', 'drafts', 'trash', 'junk')
+             ORDER BY m.date_unix DESC",
+        )?;
+        let mut senders: std::collections::HashMap<String, (std::collections::HashSet<String>, SenderSince)> = Default::default();
+        let mut rows = all.query(params![account_id, since])?;
+        while let Some(r) = rows.next()? {
+            let (id, mailbox, uid): (String, String, u32) = (r.get(1)?, r.get(2)?, r.get(3)?);
+            let addr: String = r.get(0)?;
+            let (letters, sender) = senders.entry(addr.clone()).or_insert_with(|| (Default::default(), SenderSince { addr, ..Default::default() }));
+            // The same letter in two folders is one.
+            letters.insert(if id.is_empty() { format!("{mailbox}\u{1}{uid}") } else { id });
+            sender.count = letters.len() as u32;
+            sender.last_unix = sender.last_unix.max(r.get(5)?);
+            if sender.kept.len() < 2 && r.get::<_, bool>(6)? {
+                sender.kept.push((mailbox, uid, r.get(4)?));
+            }
+        }
+        Ok(senders.into_values().map(|(_, s)| s).collect())
+    }
+
+    /// The first bytes of a kept letter: its head, without reading what is attached to it.
+    pub fn cached_start(&self, account_id: &str, mailbox: &str, uid: u32) -> Result<Vec<u8>, MailError> {
+        let row: Option<i64> = self
+            .db
+            .query_row(
+                "SELECT rowid FROM bodies WHERE account_id = ?1 AND mailbox = ?2 AND uid = ?3 AND raw IS NOT NULL",
+                params![account_id, mailbox, uid],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(row) = row else { return Ok(Vec::new()) };
+        let blob = self.db.blob_open("main", "bodies", "raw", row, true)?;
+        let mut start = vec![0; blob.len().min(65536)];
+        blob.read_at_exact(&mut start, 0)?;
+        Ok(start)
+    }
+
     pub fn cached_raw(
         &self,
         account_id: &str,
@@ -1773,6 +1828,30 @@ mod tests {
             preview: String::new(),
             size: 0,
         }
+    }
+
+    #[test]
+    fn newsletters_are_told_from_people_and_counted_once() {
+        use crate::model::{MailboxInfo, MailboxRole, MessageBody};
+        let mut s = Store::open(":memory:").unwrap();
+        let boxes = [("Inbox", MailboxRole::Inbox), ("All", MailboxRole::Other), ("Trash", MailboxRole::Trash)]
+            .map(|(name, role)| MailboxInfo { name: name.into(), display_name: name.into(), role, total: 0, unread: 0 });
+        s.replace_mailboxes("a", &boxes).unwrap();
+        let letter = |uid, date, from: &str, mailbox: &str, id: &str| MessageHeader { from_addr: from.into(), mailbox: mailbox.into(), message_id: id.into(), ..header(uid, date) };
+        s.upsert_headers(&[
+            letter(1, 100, "News@shop.test", "Inbox", "<1>"), letter(2, 200, "news@shop.test", "Inbox", "<2>"), letter(9, 200, "news@shop.test", "All", "<2>"),
+            letter(3, 300, "anna@x.test", "Inbox", "<3>"), letter(4, 10, "old@shop.test", "Inbox", "<4>"), letter(5, 400, "gone@shop.test", "Trash", "<5>"),
+        ]).unwrap();
+        let list = b"From: x\r\nList-Unsubscribe: <https://shop.test/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHi" as &[u8];
+        // In the text of a letter from a person: no way to leave anything.
+        let person = b"From: anna\r\n\r\nList-Unsubscribe: <https://x.test/u>\r\n" as &[u8];
+        for (uid, mailbox, raw) in [(1, "Inbox", list), (3, "Inbox", person), (4, "Inbox", list), (5, "Trash", list)] {
+            s.put_body("a", mailbox, &MessageBody { uid, html: None, text: Some("Hi".into()), attachments: vec![] }, "Hi", raw).unwrap();
+        }
+        let found = crate::mime::newsletters(&std::sync::Mutex::new(s), "a", 50).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].from_addr.as_str(), found[0].count, found[0].last_unix, found[0].uid), ("news@shop.test", 2, 200, 1));
+        assert!(found[0].leave.one_click);
     }
 
     #[test]

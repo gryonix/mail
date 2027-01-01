@@ -38,13 +38,32 @@ final class LevelPlaces {
     /// How much of the months is seen: the height of their list, and what the floating bars cover of it.
     var monthHeight: CGFloat = 700
     var covered: CGFloat = 0
+    /// The month stands over the day's list, and is this high there.
+    var overList: CGFloat?
+    /// What is seen of the weeks.
+    var seen: CGFloat { overList ?? max(monthHeight - covered, rowHeight) }
 
-    /// Where the month list stands when it goes to a month: at its top, or, when the weeks are so tall that
-    /// `day` would be out of sight there, with that day's week in the middle of what is seen.
+    /// Where the list stands with today's week in the middle of what is seen: there it opens (the owner, 2026-12-31).
+    func today(_ index: MonthIndex) -> CGFloat {
+        max(index.rowTop(of: .now, rowHeight: rowHeight) + rowHeight / 2 - seen / 2, 0)
+    }
+
+    /// Today's week is about in the middle: the month is then today's, also when the end of the one before is over it.
+    func isOnToday(_ y: CGFloat, _ index: MonthIndex) -> Bool { abs(today(index) - y) < max(rowHeight, 90) }
+
+    /// Where the month list stands when it goes to a month. This month: with today in the middle, if `day` is seen
+    /// then. Another: at its top, or, when the weeks are so tall that `day` would be out of sight there, with that
+    /// day's week in the middle.
     func landing(_ month: Int, day: Date?, index: MonthIndex) -> CGFloat {
-        let top = index.top(of: month, rowHeight: rowHeight)
+        let top = index.top(of: month, rowHeight: rowHeight), seen = seen
+        if month == index.index(of: .now) {
+            let y = today(index)
+            guard let day, index.index(of: day) == month else { return y }
+            let week = index.rowTop(of: day, rowHeight: rowHeight)
+            return week >= y && week + rowHeight <= y + seen ? y : max(week - max((seen - rowHeight) / 2, 0), 0)
+        }
         guard let day, index.index(of: day) == month else { return top }
-        let week = index.rowTop(of: day, rowHeight: rowHeight), seen = max(monthHeight - covered, rowHeight)
+        let week = index.rowTop(of: day, rowHeight: rowHeight)
         return week + rowHeight <= top + seen ? top : week - max((seen - rowHeight) / 2, 0)
     }
 

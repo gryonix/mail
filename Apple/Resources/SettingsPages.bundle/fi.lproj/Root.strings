@@ -30,7 +30,7 @@
 "Переводить на" = "Käännä kielelle";
 "Как в системе" = "Järjestelmän mukaan";
 "Переводить автоматически" = "Käännä automaattisesti";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Käännöksen tekee Applen laitteen sisäinen malli: viestejä ei lähetetä minnekään. Automaattisesti viesti käännetään vain muulle kielelle kuin tässä valittu.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaattisesti viesti käännetään vain muulle kielelle kuin tässä valittu.";
 "1 строка" = "1 rivi";
 "10 секунд" = "10 sekuntia";
 "2 строки" = "2 riviä";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Muistuta onnittelemaan";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Syntymäpäivänä klo 17, jos et ole vielä onnitellut. Voit soittaa tai kirjoittaa ilmoituksesta.";
 "Дни рождения" = "Syntymäpäivät";
+"Приложение карт" = "Karttaäppi";
+"Место в списке и письме" = "Kohta luettelossa ja viestissä";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Luettelo ja pitkä viesti avautuvat siitä, mihin jäit, myös apin sulkemisen jälkeen. Yli tunti sitten jätetty luettelo avautuu alusta. Kun tämä on pois päältä, kaikki avautuu aina alusta.";
+"Возвращаться к месту, где остановились" = "Palaa siihen, mihin jäin";
+"Категории в стиле Liquid Glass" = "Luokat Liquid Glass -tyylillä";
+"Использованные коды и ссылки" = "Käytetyt koodit ja linkit";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Kun viestin koodi on kopioitu tai kirjautumislinkki avattu, viesti siirtyy roskakoriin heti, kun poistut siitä. Liputetut viestit säilyvät.";
+"Размытый фон шапки" = "Sumennettu ylätunniste";
+"Показывать категории" = "Näytä luokat";

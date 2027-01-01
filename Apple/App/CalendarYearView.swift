@@ -12,7 +12,10 @@ struct YearJump: Equatable {
 /// rows. Laid out by hand like the month list (`YearLayout`), and each small
 /// month is one drawing, not thirty views, so a year costs the same to show
 /// whichever one it is.
-struct YearLevel: View {
+struct YearLevel: View, Equatable {
+    /// Under the hours it waits unseen, and a turn of the day has nothing to do with it: twelve months a year were looked through each time.
+    nonisolated static func == (a: Self, b: Self) -> Bool { MainActor.assumeIsolated { a.start == b.start && a.jump == b.jump && a.pose == b.pose } }
+
     let model: CalendarStore
     /// The month to land on when the level is first shown.
     let start: Date

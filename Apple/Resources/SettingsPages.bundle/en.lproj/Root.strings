@@ -30,7 +30,7 @@
 "Переводить на" = "Translate to";
 "Как в системе" = "As in system";
 "Переводить автоматически" = "Translate automatically";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Translation is done by Apple's on-device model: messages are not sent anywhere. Automatically, a message is translated only into a language different from the one selected here.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatically, a message is translated only into a language different from the one selected here.";
 "1 строка" = "1 line";
 "10 секунд" = "10 seconds";
 "2 строки" = "2 lines";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Remind Me to Congratulate";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "At 5 PM on the birthday, if you haven’t congratulated yet. You can call or write from the notification.";
 "Дни рождения" = "Birthdays";
+"Приложение карт" = "Maps App";
+"Место в списке и письме" = "Place in Lists and Letters";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "A list and a long letter open where you stopped, also after the app was closed. A list left more than an hour ago opens at the top. When this is off, everything always opens at the top.";
+"Возвращаться к месту, где остановились" = "Return to Where I Stopped";
+"Категории в стиле Liquid Glass" = "Liquid Glass Categories";
+"Использованные коды и ссылки" = "Used Codes and Links";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Once the code in an email is copied or its sign-in link is opened, the email goes to the bin as soon as you leave it. Flagged emails stay.";
+"Размытый фон шапки" = "Blurred Header";
+"Показывать категории" = "Show Categories";

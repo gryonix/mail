@@ -520,7 +520,8 @@ impl Db {
                     "SELECT e.id, e.device_token, d.sandbox, CASE e.kind WHEN 'mail' THEN d.mail_start_token ELSE d.start_token END, e.activity_token, e.start, e.end, e.until, e.lead, e.state, e.body_enc, e.kind
                      FROM live_events e JOIN live_devices d ON d.device_token = e.device_token
                      WHERE e.attempts < 5 AND (e.attempts = 0 OR ?1 % 10 = 0) AND (
-                        (e.state = 0 AND e.start - e.lead <= ?1 + 1 AND e.until > ?1 AND (CASE e.kind WHEN 'mail' THEN d.mail_start_token ELSE d.start_token END) <> '')
+                        -- a row that ends as it begins is one the phone has had already
+                        (e.state = 0 AND e.start - e.lead <= ?1 + 1 AND e.until > ?1 AND (e.until > e.start OR e.lead > 0) AND (CASE e.kind WHEN 'mail' THEN d.mail_start_token ELSE d.start_token END) <> '')
                         OR (e.state = 1 AND e.until <= ?1))",
                 )
                 .unwrap();

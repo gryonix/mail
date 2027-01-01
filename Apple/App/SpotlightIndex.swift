@@ -1,3 +1,4 @@
+import AppIntents
 import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
@@ -50,9 +51,14 @@ enum SpotlightIndex {
         var end: Date?
         var name = ""
         var address = ""
+        /// The words of a note.
+        var text = ""
         /// Where the whole text is, for a letter.
         var letter: MessageHeader?
-        enum Kind: Sendable { case letter, event, reminder }
+        enum Kind: Sendable {
+            case letter, event, reminder, note
+            var domain: String { switch self { case .letter: "mail"; case .event: "events"; case .reminder: "reminders"; case .note: "notes" } }
+        }
     }
 
     private static func update() async {
@@ -65,16 +71,19 @@ enum SpotlightIndex {
         let old = Marks.read()
         // Not read since the start of the app: what is known of them stays.
         let calendarRead = CalendarStore.shared.loadedYears != nil, remindersRead = RemindersStore.shared.loaded
+        let notesRead = NotesStore.shared.loaded
         if remindersRead { items += reminders() }
+        if notesRead { items += notes() }
         let known = items
         await Task.detached(priority: .utility) {
             var new: [String: String] = [:], fresh: [Item] = []
             for i in known + letters(engine, accounts) where new[i.id] == nil {
-                new[i.id] = i.mark
-                if old[i.id] != i.mark { fresh.append(i) }
+                // The end of the mark is another one when more is told of everything: 2, Siri's entities.
+                new[i.id] = i.mark + "·v2"
+                if old[i.id] != new[i.id] { fresh.append(i) }
             }
             for (id, mark) in old where new[id] == nil {
-                if id.hasPrefix("event|") && !calendarRead || id.hasPrefix("reminder|") && !remindersRead { new[id] = mark }
+                if id.hasPrefix("event|") && !calendarRead || id.hasPrefix("reminder|") && !remindersRead || id.hasPrefix("note|") && !notesRead { new[id] = mark }
             }
             let gone = old.keys.filter { new[$0] == nil }
             guard !fresh.isEmpty || !gone.isEmpty else { return }
@@ -82,8 +91,10 @@ enum SpotlightIndex {
                 for part in stride(from: 0, to: gone.count, by: 500) {
                     try await index.deleteSearchableItems(withIdentifiers: Array(gone[part..<min(part + 500, gone.count)]))
                 }
-                for part in stride(from: 0, to: fresh.count, by: 200) {
-                    let some = fresh[part..<min(part + 200, fresh.count)].map { searchable($0, engine) }
+                // In small parts: the entities of events, reminders and notes are made on the main actor.
+                for part in stride(from: 0, to: fresh.count, by: 50) {
+                    let now = Array(fresh[part..<min(part + 50, fresh.count)]), entities = await entities(now)
+                    let some = now.map { searchable($0, engine, entities[$0.id]) }
                     try await index.indexSearchableItems(some)
                 }
                 Marks.write(new)
@@ -133,8 +144,32 @@ enum SpotlightIndex {
         }
     }
 
-    private nonisolated static func searchable(_ i: Item, _ engine: MailEngine) -> CSSearchableItem {
-        let type: UTType = switch i.kind { case .letter: .emailMessage; case .event: .calendarEvent; case .reminder: .toDoItem }
+    /// Of a locked one the title alone, as in the list of the notes.
+    private static func notes() -> [Item] {
+        NotesStore.shared.alive.filter { !$0.isCopy && !$0.isEmpty }.map { n in
+            Item(id: "note|" + n.id, mark: "\(n.changed.timeIntervalSince1970)·\(n.isLocked)", title: n.title.isEmpty ? String(localized: "Новая заметка") : n.title,
+                 about: n.isLocked ? "" : n.preview, kind: .note, start: n.modified, text: n.isLocked ? "" : String(n.plainText.prefix(4000)))
+        }
+    }
+
+    /// What is found by its words is also what Siri can act on.
+    private static func entities(_ items: [Item]) -> [String: any IndexedEntity] {
+        guard #available(iOS 27.0, macOS 27.0, *) else { return [:] }
+        var out: [String: any IndexedEntity] = [:]
+        for i in items {
+            let id = String(i.id.drop { $0 != "|" }.dropFirst())
+            switch i.kind {
+            case .letter: out[i.id] = i.letter.map(MailMessageEntity.init)
+            case .event: out[i.id] = CalendarStore.shared.alertEvents.first { $0.id == i.name }.map(SiriEvent.init)
+            case .reminder: out[i.id] = RemindersStore.shared.reminder(id: id).flatMap { ReminderSiri.entities([$0]).first }
+            case .note: out[i.id] = NotesStore.shared.notes[id].map(SiriNote.init)
+            }
+        }
+        return out
+    }
+
+    private nonisolated static func searchable(_ i: Item, _ engine: MailEngine, _ entity: (any IndexedEntity)?) -> CSSearchableItem {
+        let type: UTType = switch i.kind { case .letter: .emailMessage; case .event: .calendarEvent; case .reminder: .toDoItem; case .note: .text }
         let a = CSSearchableItemAttributeSet(contentType: type)
         a.title = i.title
         a.displayName = i.title
@@ -155,8 +190,12 @@ enum SpotlightIndex {
             a.identifier = i.name
         case .reminder:
             a.dueDate = i.start
+        case .note:
+            a.contentModificationDate = i.start
+            a.textContent = i.text
         }
-        let item = CSSearchableItem(uniqueIdentifier: i.id, domainIdentifier: i.kind == .letter ? "mail" : i.kind == .event ? "events" : "reminders", attributeSet: a)
+        let item = CSSearchableItem(uniqueIdentifier: i.id, domainIdentifier: i.kind.domain, attributeSet: a)
+        if let entity { item.associateAppEntity(entity) }
         // The system forgets what it was told after a month unless it is told otherwise.
         item.expirationDate = .distantFuture
         return item
@@ -226,6 +265,10 @@ enum SpotlightIndex {
         case "reminder":
             section("reminders")
             RemindersStore.shared.pendingOpen = what
+        case "note":
+            section("notes")
+            NotesStore.shared.pendingOpen = what
+            store.requestedTab = "notes"
         default: break
         }
     }

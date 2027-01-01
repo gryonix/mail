@@ -437,6 +437,8 @@ final class CalendarStore {
 
     /// Reminders changed, no event did: only they are drawn again. Neither the events are read nor any server asked.
     func remindersChanged() {
+        // Also what was changed here, with no server to be asked for it.
+        AccountCopy.reminders.soon()
         // Nothing read yet (the app woken in the background): the widgets and alerts wait for the events too.
         guard loadedYears != nil else { return reloadSoon() }
         OwnCloud.shared.changed()
@@ -477,6 +479,12 @@ final class CalendarStore {
         }
     }
     @ObservationIgnored private var ownPending: Task<Void, Never>?
+
+    /// A copy from another account wrote into the app's own calendars.
+    func ownCopied() {
+        OwnCloud.shared.changed()
+        ownCame()
+    }
 
     private func reloadSoon() {
         OwnCloud.shared.changed()
@@ -1055,12 +1063,18 @@ final class CalendarStore {
                                                       hasRepeat: false, rrule: "", url: "", readOnly: false) }
             list.append((cal.startOfDay(for: s), e))
         }
+        if ProcessInfo.processInfo.arguments.contains("-gmFakeRepeating") {
+            let day = cal.startOfDay(for: .now), s = cal.date(bySettingHour: min(max(cal.component(.hour, from: .now), 8), 20), minute: 0, second: 0, of: day)!
+            list.append((day, CalEvent(id: "fakeweekly", eventID: "fakeweekly", title: "Made up weekly", start: s, end: s.addingTimeInterval(5400), allDay: false, location: "", notes: "", organizer: "",
+                                       calendarID: "fake", rgb: orange, reply: .none, isSpecial: false, editable: true,
+                                       remote: RemoteRef(accountID: "fake", calendarID: "fake", uid: "fakeweekly", href: "fakeweekly", etag: "", recurrenceID: nil, hasRepeat: true, rrule: "FREQ=WEEKLY", url: "", readOnly: false))))
+        }
         // Today and tomorrow, whatever day it is.
         let today = (cal.dateComponents([.day], from: base, to: cal.startOfDay(for: .now)).day ?? 0) + 1
         list += [ev(today, 0, "Mia's visit", green, allDay: true), ev(today, 9, "Baukonstruktion", orange, minutes: 90), ev(today, 14, "Dentist", red), ev(today, 19, "Game night", purple, minutes: 150),
                  ev(today + 1, 10, "Kunstgeschichte", orange), ev(today + 1, 18, "Dinner with Tom", blue)]
         for h in 8...16 { list.append(ev(18, h, "Event \(h)", h % 2 == 0 ? blue : orange)) }
-        var next = days.mapValues { $0.filter { !$0.id.hasPrefix("fake") } }
+        var next = days.mapValues { $0.filter { !$0.id.hasPrefix("fake") && !$0.id.hasPrefix("stress") } }
         for (day, e) in list {
             if e.allDay {
                 var d = day
@@ -1096,6 +1110,20 @@ final class CalendarStore {
                                      allDay: false, location: "", notes: "", organizer: "", calendarID: "fake", rgb: colors[(offset + k) % colors.count],
                                      reply: .none, isSpecial: false, editable: false, remote: nil)
                     next[day, default: []].append(e)
+                }
+            }
+        }
+        // `-gmFakeOverlaps`: the events Apple's Calendar was looked at with (`HourPlace`), today and tomorrow, and nothing else.
+        if ProcessInfo.processInfo.arguments.contains("-gmFakeOverlaps") {
+            let sets: [[(Int, Int, String)]] = [
+                [(360, 420, "a00"), (375, 435, "a15"), (480, 540, "b00"), (510, 570, "b30"), (600, 660, "c00"), (645, 705, "c45"), (780, 1020, "d Long"), (810, 870, "d30"), (900, 960, "d120"), (910, 960, "d130")],
+                [(360, 600, "e Long"), (420, 540, "e60"), (480, 540, "e120"), (600, 660, "Kunstgeschichte Probe"), (600, 660, "Kunstgeschichte Zwei"), (660, 780, "f Long"), (660, 720, "f Short"), (720, 780, "f Late"),
+                 (840, 1020, "g Long"), (900, 960, "g60 one"), (900, 960, "g60 two"), (1080, 1140, "Drei Eins"), (1080, 1140, "Drei Zwei lang"), (1080, 1140, "Drei Drei lang")]]
+            for (n, set) in sets.enumerated() {
+                let day = cal.date(byAdding: .day, value: n, to: cal.startOfDay(for: .now))!
+                next[day] = set.enumerated().map { k, e in
+                    CalEvent(id: "fakeover\(n)-\(k)", eventID: "fakeover\(n)-\(k)", title: e.2, start: day.addingTimeInterval(Double(e.0) * 60), end: day.addingTimeInterval(Double(e.1) * 60),
+                             allDay: false, location: "", notes: "", organizer: "", calendarID: "fake", rgb: green, reply: .none, isSpecial: false, editable: true, remote: nil)
                 }
             }
         }
@@ -1281,6 +1309,7 @@ final class CalendarStore {
         rebuildRemote()
         shareWithWidgets()
         SpotlightIndex.changed()
+        AccountCopy.calendars.soon()
     }
 
     /// The coming weeks of the calendars the app keeps itself, for the widgets.

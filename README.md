@@ -24,7 +24,13 @@ Website: [gryonix.com/mail](https://gryonix.com/mail/)
 - **Your devices kept alike**: through your own iCloud, encrypted before it leaves the device, or directly between devices nearby.
 - **In and out**: calendars, lists, notes and contacts can be brought in from files and taken out again.
 
-It needs iOS, iPadOS or macOS 26 or later and speaks 28 languages.
+It needs iOS 18, iPadOS 18 or macOS 26 or later and speaks 28 languages.
+
+## Get it
+
+- **iPhone and iPad**: [App Store](https://apps.apple.com/app/id6853296474)
+- **Mac**, with an Apple chip: the disk image under [Releases](https://github.com/gryonix/mail/releases/latest), signed and
+  checked by Apple. Open it and drag Mail into Applications. It does not update itself; new versions appear on the same page.
 
 ## Notifications
 
@@ -79,7 +85,7 @@ without that code; `Tools/check-app-store.sh` proves it.
 |---|---|
 | `Core/` | the engine in Rust: IMAP, SMTP, JMAP, Exchange, Microsoft Graph, CalDAV, CardDAV, the local database |
 | `Apple/App/` | the app in SwiftUI |
-| `Apple/WidgetsExtension/`, `Apple/NotifyExtension/` | widgets and islands; the extension that opens sealed notifications |
+| `Apple/WidgetsExtension/`, `Apple/NotifyExtension/`, `Apple/ShareExtension/` | widgets and islands; the extension that opens sealed notifications; "Share" from other apps into a letter or a note |
 | `Server/gryonixmailpushd/` | the push server you can run yourself |
 | `Tools/` | building and testing |
 

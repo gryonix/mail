@@ -59,7 +59,7 @@ struct MacDrawingBar: View {
     var body: some View {
         tools
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .glassEffect(.regular, in: .capsule)
+            .frosted(.regular, in: .capsule)
             .padding(.bottom, 14)
     }
 
@@ -85,7 +85,7 @@ struct MacDrawingBar: View {
                 ColorPicker("Цвет", selection: $pen.color, supportsOpacity: false)
             }
             .disabled(pen.tool == .eraser)
-            Button("Готово", action: done).keyboardShortcut(.cancelAction).buttonStyle(.glassProminent).tint(.notes)
+            Button("Готово", action: done).keyboardShortcut(.cancelAction).glassButton(prominent: true).tint(.notes)
         }
         .labelsHidden()
         .fixedSize()

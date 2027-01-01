@@ -91,16 +91,11 @@ struct MailingListBanner: View {
     }
 
     private func unsubscribe(_ info: UnsubscribeInfo) async {
-        // One click: a single POST, as RFC 8058 describes; nothing else is sent.
-        if info.oneClick, let url = URL(string: info.httpsUrl) {
+        if info.oneClick, URL(string: info.httpsUrl) != nil {
             working = true
             defer { working = false }
-            var request = URLRequest(url: url, timeoutInterval: 20)
-            request.httpMethod = "POST"
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.httpBody = Data("List-Unsubscribe=One-Click".utf8)
-            if let (_, response) = try? await URLSession(configuration: .ephemeral).data(for: request),
-               let code = (response as? HTTPURLResponse)?.statusCode, (200..<400).contains(code) {
+            if await Self.oneClick(info) {
+                LeftLists.add(message.fromAddr, message.accountId)
                 Haptics.play(.success)
                 result = String(localized: "Вы отписаны от рассылки.")
             } else {
@@ -109,9 +104,26 @@ struct MailingListBanner: View {
             }
             return
         }
+        Self.byHand(info, account: message.accountId, store: store)
+    }
+
+    /// One click: a single POST, as RFC 8058 describes; nothing else is sent.
+    static func oneClick(_ info: UnsubscribeInfo) async -> Bool {
+        guard info.oneClick, let url = URL(string: info.httpsUrl), url.scheme?.lowercased() == "https" else { return false }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("List-Unsubscribe=One-Click".utf8)
+        guard let (_, response) = try? await URLSession(configuration: .ephemeral).data(for: request),
+              let code = (response as? HTTPURLResponse)?.statusCode else { return false }
+        return (200..<400).contains(code)
+    }
+
+    /// A list that cannot be left with one request: a letter or a page the person finishes.
+    static func byHand(_ info: UnsubscribeInfo, account: String, store: MailStore) {
         // By mail: the message is written for the person to read and send.
-        if let draft = Self.draft(fromMailto: info.mailto) {
-            store.composeAccountID = message.accountId
+        if let draft = draft(fromMailto: info.mailto) {
+            store.composeAccountID = account
             store.composing = ComposeRequest(message: draft)
             return
         }
@@ -120,7 +132,7 @@ struct MailingListBanner: View {
             #if os(macOS)
             NSWorkspace.shared.open(url)
             #else
-            await UIApplication.shared.open(url)
+            UIApplication.shared.open(url)
             #endif
         }
     }

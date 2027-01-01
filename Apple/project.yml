@@ -6,20 +6,23 @@ options:
   bundleIdPrefix: com.skaymer
   createIntermediateGroups: true
   deploymentTarget:
-    # Liquid Glass is the point of the UI, so the floor is the OS that has it.
+    # iOS 26 with its glass where there is one; what iOS 18 lacks stands in App/Older*.swift.
     macOS: "26.0"
-    iOS: "26.0"
+    iOS: "18.0"
   groupSortPosition: top
 
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "26.12"
-    CURRENT_PROJECT_VERSION: "261229"
+    MARKETING_VERSION: "27.01"
+    CURRENT_PROJECT_VERSION: "270101"
     # The name under the icon. In the App Store it is the app's own: "Mail" is Apple's (guidelines 4.1, 5.2.5).
     GM_NAME: $(GM_NAME_$(GM_EDITION))
     GM_NAME_: gryonixMail
     GM_NAME_GM_OPEN: Mail
+    GM_SHARE_GROUP: group.com.skaymer.gryonixmail
+    # On the Mac a group of the team needs no profile. An ad-hoc build has no team, and no group either.
+    "GM_SHARE_GROUP[sdk=macosx*]": $(AppIdentifierPrefix)com.skaymer.gryonixmail
     # Ad-hoc signing: the app runs sandboxed on the machine that built it and
     # needs no Apple account. A real team goes in only for distribution.
     CODE_SIGN_STYLE: Manual
@@ -56,6 +59,11 @@ targets:
         buildPhase: resources
       - path: Resources/Sounds
         buildPhase: resources
+      # The forms of Russian words (Tools/russian/build-forms.py) and whose they are.
+      - path: Resources/russian.forms
+        buildPhase: resources
+      - path: Resources/russian.forms.txt
+        buildPhase: resources
     info:
       path: Resources/Info.plist
       properties:
@@ -71,6 +79,12 @@ targets:
           - UTTypeIdentifier: com.skaymer.gryonixmail.person
             UTTypeDescription: gryonixMail person
             UTTypeConformsTo: [public.data]
+          # The file of a backup (App/Backup.swift).
+          - UTTypeIdentifier: com.skaymer.gryonixmail.backup
+            UTTypeDescription: gryonixMail backup
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [gmbackup]
         # A push server at home is reached by its address on the home network (http).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -83,11 +97,14 @@ targets:
         # Events on the Dynamic Island (started by the app, or by the push relay).
         NSSupportsLiveActivities: true
         # The pictures of reminder and event notifications (NoticeIcon).
-        NSUserActivityTypes: [INSendMessageIntent]
+        # Handoff (`Handoff.swift`): a type that is not named here is never offered to another device.
+        NSUserActivityTypes: [INSendMessageIntent, com.skaymer.gryonixmail.message, com.skaymer.gryonixmail.compose, com.skaymer.gryonixmail.calendar, com.skaymer.gryonixmail.place]
         # New mail starts an island by push for every letter: the larger budget for those pushes.
         NSSupportsLiveActivitiesFrequentUpdates: true
         # Where the app and its notification extension share the push key.
         GMKeychainGroup: "$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared"
+        # Where the share extension leaves what comes from other apps.
+        GMShareGroup: $(GM_SHARE_GROUP)
         # The bell (gryonixPush, Worker/relay/src/bell.js): Microsoft and JMAP servers ring it, and it wakes the phone
         # through Apple. It works for the app whose Apple key it holds: under another bundle id, put your own or "".
         GMBellURL: https://push.mail.gryonix.com
@@ -101,6 +118,8 @@ targets:
             NSUbiquitousContainerIsDocumentScopePublic: true
             NSUbiquitousContainerName: gryonixMail
             NSUbiquitousContainerSupportedFolderLevels: Any
+        # Map apps a place can be opened in (`MapsApp`): without this iOS does not say whether they are there.
+        LSApplicationQueriesSchemes: [comgooglemaps, waze, citymapper, om, yandexmaps]
         # Links that start with mailto: open in this app when it is the chosen mail
         # app (Mac: Mail ▸ Settings ▸ Default email reader; iPhone: see the note in
         # gryonixMail-iOS.entitlements — Apple has to grant that one).
@@ -128,7 +147,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Камера читает QR-код с экрана другого вашего устройства, чтобы перенести почту, календари и настройки, и снимает фото и документы для ваших заметок."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "По Bluetooth почта, календари и настройки переносятся на другое ваше устройство, когда общей сети Wi-Fi нет."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID подтверждает, что это вы, прежде чем пароли от почты уйдут на другое ваше устройство или откроется закрытая заметка."
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Время в пути до места события считается Apple Картами от того места, где вы сейчас. Напоминания по месту тоже её используют. Геопозиция никуда не отправляется и не сохраняется."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Напоминания по месту приходят, когда вы прибываете или уходите. Время в пути до события считается Apple Картами от того места, где вы сейчас. Разработчик вашу геопозицию не получает."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Микрофон слушает только пока вы диктуете событие или записываете звук в заметку. Речь превращается в текст на этом устройстве и никуда не отправляется."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Снятое в заметке сохраняется в «Фото», когда вы это включили."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Продиктованное событие и записи в заметках распознаются на этом устройстве."
@@ -165,6 +184,9 @@ targets:
         embed: true
       # Widgets of the calendar and the mail: Home Screen, and the Mac's desktop.
       - target: gryonixMailWidgets
+        embed: true
+      # "Share" in other apps: into a new letter or a note.
+      - target: gryonixMailShare
         embed: true
 
   gryonixMailNotify:
@@ -245,6 +267,50 @@ targets:
         # release that has a provisioning profile (GM_MAC_ENT=-push).
         GM_MAC_ENT: ""
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "WidgetsExtension/gryonixMailWidgets-mac$(GM_MAC_ENT).entitlements"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        SKIP_INSTALL: YES
+
+  gryonixMailShare:
+    type: app-extension
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: ShareExtension
+        excludes: ["Info.plist"]
+      - path: Shared/ShareBox.swift
+      - path: Resources/Localizable.xcstrings
+    postBuildScripts:
+      - name: Only the texts used here
+        script: '"$SRCROOT/../Tools/keep-own-texts.py"'
+        basedOnDependencyAnalysis: false
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: $(GM_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GMShareGroup: $(GM_SHARE_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 10
+              NSExtensionActivationSupportsImageWithMaxCount: 30
+              NSExtensionActivationSupportsMovieWithMaxCount: 5
+              NSExtensionActivationSupportsFileWithMaxCount: 30
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skaymer.gryonixmail.share
+        PRODUCT_NAME: gryonixMailShare
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/gryonixMailShare.entitlements
+        GM_MAC_ENT: ""
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "ShareExtension/gryonixMailShare-mac$(GM_MAC_ENT).entitlements"
+        GM_EDITION: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(GM_EDITION)"
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         PROVISIONING_PROFILE_SPECIFIER: ""

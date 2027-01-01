@@ -31,7 +31,7 @@ pub async fn live_post(server_url: &str, what: &str, payload_json: &str) -> Resu
     }
     serde_json::from_str::<serde_json::Value>(payload_json).map_err(MailError::protocol)?;
     let http = client()?;
-    let root = base(server_url);
+    let root = base(server_url)?;
     let key_resp = http.get(format!("{root}/v1/key")).send().await.map_err(MailError::network)?;
     check(key_resp.status(), "server key")?;
     let doc: serde_json::Value = key_resp.json().await.map_err(MailError::protocol)?;
@@ -50,8 +50,12 @@ pub async fn live_post(server_url: &str, what: &str, payload_json: &str) -> Resu
     check(resp.status(), "events")
 }
 
-fn base(server_url: &str) -> String {
-    server_url.trim().trim_end_matches('/').to_string()
+/// The key a password is sealed to is read from this very address: unencrypted, anybody on the way could put
+/// their own there.
+fn base(server_url: &str) -> Result<String, MailError> {
+    let root = server_url.trim().trim_end_matches('/').to_string();
+    crate::netpolicy::check(&root)?;
+    Ok(root)
 }
 
 fn client() -> Result<reqwest::Client, MailError> {
@@ -214,7 +218,7 @@ async fn register_with(
         return Err(MailError::Protocol { message: "the mailbox has no server address".into() });
     }
     let http = client()?;
-    let root = base(server_url);
+    let root = base(server_url)?;
 
     let key_resp = http.get(format!("{root}/v1/key")).send().await.map_err(MailError::network)?;
     check(key_resp.status(), "server key")?;
@@ -268,7 +272,7 @@ pub async fn unregister(
     manage_token: &str,
 ) -> Result<(), MailError> {
     let resp = client()?
-        .post(format!("{}/v1/unregister", base(server_url)))
+        .post(format!("{}/v1/unregister", base(server_url)?))
         .json(&json!({
             "account_id": account_id,
             "device_token": device_token,

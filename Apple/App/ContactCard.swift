@@ -117,7 +117,7 @@ struct ContactCardSheet: View {
             }
             .frame(width: 92, height: 62)
         }
-        .buttonStyle(.glass)
+        .glassButton()
     }
 
     private func lookup() async { existing = await KnownPeople.find(.mail, person.address)?.id }

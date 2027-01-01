@@ -82,7 +82,7 @@ struct ImportFlow: View {
             .disabled(looking)
             .navigationTitle(title)
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
             .overlay { if looking { ProgressView().controlSize(.large) } }
             .navigationDestination(for: Batch.self) { ImportPickPage(batch: $0) { dismiss() } }
         }

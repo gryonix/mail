@@ -30,7 +30,7 @@
 "Переводить на" = "Oversæt til";
 "Как в системе" = "Som i systemet";
 "Переводить автоматически" = "Oversæt automatisk";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Oversættelsen laves af Apples model på enheden: mails sendes ingen steder hen. Automatisk oversættes en mail kun til et andet sprog end det, der er valgt her.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatisk oversættes en mail kun til et andet sprog end det, der er valgt her.";
 "1 строка" = "1 linje";
 "10 секунд" = "10 sekunder";
 "2 строки" = "2 linjer";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Påmind mig om at ønske tillykke";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Kl. 17 på fødselsdagen, hvis du ikke har ønsket tillykke endnu. Du kan ringe eller skrive fra notifikationen.";
 "Дни рождения" = "Fødselsdage";
+"Приложение карт" = "Kortapp";
+"Место в списке и письме" = "Plads i lister og e-mails";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "En liste og en lang e-mail åbnes der, hvor du slap, også efter at appen er lukket. En liste, du forlod for mere end en time siden, åbnes øverst. Når det er slået fra, åbnes alt altid øverst.";
+"Возвращаться к месту, где остановились" = "Gå tilbage til, hvor jeg slap";
+"Категории в стиле Liquid Glass" = "Kategorier i Liquid Glass";
+"Использованные коды и ссылки" = "Brugte koder og links";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Når koden i en mail er kopieret, eller loginlinket er åbnet, ryger mailen i papirkurven, så snart du forlader den. Mails med flag bliver.";
+"Размытый фон шапки" = "Sløret sidehoved";
+"Показывать категории" = "Vis kategorier";

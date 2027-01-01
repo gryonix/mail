@@ -129,6 +129,7 @@ struct FilesView: View {
             #endif
         }
         #if os(iOS)
+        .grows(Grow.letter(f.letter))
         .contextMenu { menu(f) }
         #endif
     }
@@ -209,8 +210,8 @@ struct FilesView: View {
         #if os(iOS)
         if folderStyle {
             ToolbarItem(placement: .bottomBar) { filter }
-            ToolbarSpacer(.fixed, placement: .bottomBar)
-            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            BarSpace(.fixed, placement: .bottomBar)
+            BottomSearch()
         } else {
             ToolbarItem { MailboxChooser() }
             ToolbarItem { filter }
@@ -280,7 +281,7 @@ struct OpensLetter: ViewModifier {
 
     func body(content: Content) -> some View {
         content.navigationDestination(item: Binding(get: { on ? store.selectedMessage : nil }, set: { store.selectedMessage = $0 })) {
-            MessageDetail(message: $0)
+            MessageDetail(message: $0).grown(Grow.letter($0))
         }
     }
 }

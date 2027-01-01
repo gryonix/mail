@@ -30,7 +30,7 @@
 "Переводить на" = "Prevedi v";
 "Как в системе" = "Kot v sistemu";
 "Переводить автоматически" = "Samodejno prevajaj";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Prevajanje opravi Applov model v napravi: e-pošta se nikamor ne pošlje. Samodejno se e-pošta prevede le v jezik, ki je drugačen od tukaj izbranega.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Samodejno se e-pošta prevede le v jezik, ki je drugačen od tukaj izbranega.";
 "1 строка" = "1 vrstica";
 "10 секунд" = "10 sekund";
 "2 строки" = "2 vrstici";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Opomni me na voščilo";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Ob 17.00 na rojstni dan, če še niste voščili. Iz obvestila lahko pokličete ali pišete.";
 "Дни рождения" = "Rojstni dnevi";
+"Приложение карт" = "Aplikacija za zemljevide";
+"Место в списке и письме" = "Mesto na seznamu in v sporočilu";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Seznam in dolgo sporočilo se odpreta tam, kjer ste končali, tudi po zaprtju aplikacije. Seznam, ki ste ga zapustili pred več kot eno uro, se odpre na vrhu. Ko je izklopljeno, se vse vedno odpre na vrhu.";
+"Возвращаться к месту, где остановились" = "Vrni me, kjer sem končal";
+"Категории в стиле Liquid Glass" = "Kategorije v slogu Liquid Glass";
+"Использованные коды и ссылки" = "Uporabljene kode in povezave";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Ko je koda iz sporočila kopirana ali povezava za prijavo odprta, gre sporočilo v koš, takoj ko ga zaprete. Sporočila z zastavico ostanejo.";
+"Размытый фон шапки" = "Zamegljena glava";
+"Показывать категории" = "Pokaži kategorije";

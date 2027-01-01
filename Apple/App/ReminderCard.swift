@@ -164,13 +164,16 @@ struct ReminderCard: View {
                 }
                 .buttonStyle(.plain)
                 .background(Color.secondary.opacity(0.14), in: Capsule())
+                .confirmationDialog("Удалить напоминание?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Удалить напоминание", role: .destructive) { model.delete(r); done() }
+                }
                 .padding(.top, 14)
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(role: .close) { done() }.accessibilityLabel("Закрыть")
+                CloseButton { done() }.accessibilityLabel("Закрыть")
             }
             if list?.writable ?? true {
                 // A sheet on the Mac shows only its cancelling and confirming buttons.
@@ -182,9 +185,6 @@ struct ReminderCard: View {
             }
         }
         .snoozeWheel($snoozing)
-        .confirmationDialog("Удалить напоминание?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить напоминание", role: .destructive) { model.delete(r); done() }
-        }
     }
 
     /// The hour before and after the reminder, with the reminder laid on it, as the card in Apple's Calendar.
@@ -311,14 +311,16 @@ final class SnoozeDesk {
         LateNotice.drop(id)
         guard let t = await target(id) else {
             DebugLog.write("island button: nothing found for it")
+            AnsweredRings.add(island: id)
             // Not lost: it rings again even so. (Not under the name of the events' alerts: those are planned anew
             // all the time, and it went with them.)
             if let minutes {
                 let c = UNMutableNotificationContent()
                 c.title = title
                 c.sound = .default
+                c.userInfo = [ReminderNotifier.againFor: id]
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
-                    identifier: "gm-again-" + ShortIsland.digest(id),
+                    identifier: ReminderNotifier.againPrefix + ShortIsland.digest(id),
                     content: NoticeIcon.dress(c, ReminderIsland.digest(in: id) != nil ? .reminder : .event, id: id, rgb: nil),
                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false)))
             }

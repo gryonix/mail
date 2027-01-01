@@ -4,6 +4,7 @@ import AppIntents
 import Foundation
 
 /// What the island and the Lock Screen card of a snoozed urgent reminder show beside its title.
+@available(iOS 26.0, *)
 struct UrgentReminderMeta: AlarmMetadata {
     /// The reminder as its island names it (`ReminderIsland.key`): the round box ticks it off by this.
     var eventID = ""
@@ -25,7 +26,7 @@ struct StopUrgentAlarmIntent: LiveActivityIntent {
     init(alarmID: String) { self.alarmID = alarmID }
 
     func perform() async throws -> some IntentResult {
-        if let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.cancel(id: id) }
+        if #available(iOS 26.0, *), let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.cancel(id: id) }
         return .result()
     }
 }

@@ -176,6 +176,9 @@ enum LetterPrinter {
 
         private func ready() { loaded?.resume(); loaded = nil }
 
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(HTMLBodyView.isOwnPage(action) ? .allow : .cancel)
+        }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ready() }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { ready() }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { ready() }

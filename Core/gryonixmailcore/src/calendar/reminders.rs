@@ -189,7 +189,7 @@ fn edit_of(i: &ReminderInput) -> Result<TodoEdit, MailError> {
 }
 
 /// The whole of a reminder as an edit, to change one thing and write it back.
-fn edit_from(t: &Vtodo) -> TodoEdit {
+pub(super) fn edit_from(t: &Vtodo) -> TodoEdit {
     TodoEdit {
         title: t.summary.clone(),
         notes: t.description.clone(),
@@ -251,7 +251,7 @@ fn file_for(uid: &str) -> String {
 
 impl MailEngine {
     /// A kept reminder as an edit: what the person was looking at.
-    fn kept_edit(&self, account_id: &str, list_id: &str, href: &str) -> Result<TodoEdit, MailError> {
+    pub(super) fn kept_edit(&self, account_id: &str, list_id: &str, href: &str) -> Result<TodoEdit, MailError> {
         let file = self.store.lock().unwrap().calendar_file(account_id, list_id, href)?;
         file.and_then(|f| todo::parse_todos(&f.ics).first().map(edit_from)).ok_or_else(|| MailError::NotFound { what: "reminder".into() })
     }

@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+#[cfg(test)]
 use tokio::net::TcpStream;
 
 use crate::model::ConnectionSecurity;
@@ -131,7 +132,7 @@ pub(crate) async fn send(
     let host = account.smtp_host.as_str();
     let port = account.smtp_port;
     let security = account.smtp_security.for_smtp(port);
-    let tcp = tokio::time::timeout(WAIT, TcpStream::connect((host, port)))
+    let tcp = tokio::time::timeout(WAIT, crate::netpolicy::connect(host, port))
         .await
         .map_err(|_| MailError::Network { message: format!("{host}:{port} did not answer") })?
         .map_err(MailError::network)?;
@@ -168,7 +169,7 @@ pub(crate) async fn send(
 /// it could not be asked.
 pub(crate) async fn takes_password(host: &str, port: u16) -> Option<bool> {
     async fn ask(host: &str, port: u16) -> Result<bool, MailError> {
-        let tcp = TcpStream::connect((host, port)).await.map_err(MailError::network)?;
+        let tcp = crate::netpolicy::connect(host, port).await.map_err(MailError::network)?;
         let mut d = if port == 465 {
             let mut d = Dialogue::new(MailStream::Tls(Box::new(crate::tls::handshake(host, tcp, "").await?)));
             expect(&d.reply().await?, &[220], "greeting")?;
@@ -192,7 +193,7 @@ pub(crate) async fn takes_password(host: &str, port: u16) -> Option<bool> {
 pub(crate) async fn certificate(account: &AccountConfig) -> Result<crate::tls::CertificateInfo, MailError> {
     let host = account.smtp_host.as_str();
     let port = account.smtp_port;
-    let tcp = tokio::time::timeout(WAIT, TcpStream::connect((host, port)))
+    let tcp = tokio::time::timeout(WAIT, crate::netpolicy::connect(host, port))
         .await
         .map_err(|_| MailError::Network { message: format!("{host}:{port} did not answer") })?
         .map_err(MailError::network)?;

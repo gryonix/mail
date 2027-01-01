@@ -58,7 +58,7 @@ struct LetterView: View {
         .quickLookPreview($previewURL)
         .modifier(MakesEvents(message: message, words: words, date: $touched))
         .modifier(KeepsContacts(asked: $keep) { _ in Task { await lookAgain() } })
-        .sheet(item: $card) { person in ContactCardSheet(person: person) }
+        .sheet(item: $card) { person in ContactCardSheet(person: person).grown("card|\(message.key)|\(person)") }
         .modifier(AddsCertificate(picking: .constant(false), file: $certificateFile))
         // Again when a certificate came that may open it.
         .task(id: "\(message.key)|\(Certificates.shared.changes)") {
@@ -74,6 +74,7 @@ struct LetterView: View {
             withoutQuote = nil
             dates = []
             contacts = []
+            code = nil
             isNew = false
             showRemoteContent = RemoteContent.allowed(for: message.accountId)
             previewURL = nil
@@ -91,10 +92,14 @@ struct LetterView: View {
                 let cards = Task { await LetterCards.find(message, found, store: store) }
                 _ = await LetterCards.soon(cards, within: .milliseconds(400))
             }
+            // A translation made before is there at once: the original is not seen first.
+            _ = await LetterCards.soon(translating, within: .milliseconds(40))
             let early = await LetterCards.soon(doubt, within: .milliseconds(60))
             guard !Task.isCancelled else { return translating.cancel() }
             if let early { warning = early }
             isNew = await LetterCards.soon(stranger, within: .milliseconds(120)) == true
+            code = await Self.code(in: found, of: message)
+            guard !Task.isCancelled else { return translating.cancel() }
             body_ = found
             bodyOf = message.key
             isLoading = false
@@ -119,6 +124,13 @@ struct LetterView: View {
         let key = message.key
         guard isNew, await !NewPersonBanner.fits(message, mailbox: myAddress), key == message.key else { return }
         Motion.run(Motion.smooth) { isNew = false }
+    }
+
+    /// Before the letter is shown, so that the card does not push it down.
+    private static func code(in found: MessageBody?, of m: MessageHeader) async -> String? {
+        guard let found, Date.now.timeIntervalSince1970 - Double(m.dateUnix) < LetterCode.codeAge, (found.html ?? found.text ?? "").utf8.count < 200_000 else { return nil }
+        let subject = m.subject
+        return await Task.detached(priority: .userInitiated) { LetterCode.find(subject: subject, text: MailEvents.words(of: found)) }.value
     }
 
     private func findDates(_ found: MessageBody?) async {
@@ -216,7 +228,7 @@ struct LetterView: View {
                         Label("Кратко", systemImage: "text.line.3.summary")
                             .font(.subheadline.weight(.medium))
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .controlSize(.small)
                     .disabled(body_ == nil)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -268,6 +280,7 @@ struct LetterView: View {
             if let attachments = body_?.attachments.filter({ !$0.shownInline && !$0.mimeType.lowercased().hasPrefix("text/calendar") && !$0.mimeType.lowercased().contains("pkcs7") }), !attachments.isEmpty {
                 attachmentStrip(attachments)
             }
+            if let code { CodeCard(code: code, message: message) }
             // Only with the letter there: then its cards stand from the first picture on.
             if let body_, bodyOf == message.key { MailEventCards(message: message, letter: body_).id(LetterCards.key(message, body_)) }
             if hasBlockableContent && !showRemoteContent {
@@ -290,6 +303,8 @@ struct LetterView: View {
 
     /// Shown with every address and the full date (after a tap), as in Apple Mail.
     @State private var headerOpen = false
+    /// The one-time code in the letter.
+    @State private var code: String?
     @State private var certificateFile: CertificateFile?
     /// The person whose card is open.
     @State private var card: MailPerson?
@@ -395,6 +410,7 @@ struct LetterView: View {
                             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .contentShape(Rectangle())
+                        .grows("card|\(message.key)|\(person)")
                     }
                     .buttonStyle(.plain)
                 }
@@ -449,7 +465,7 @@ struct LetterView: View {
         #if os(iOS)
         HTMLBodyView(html: html, showRemoteContent: showRemoteContent, translations: translations,
                      translating: translating, progress: progress,
-                     attachments: inlineContext, openAttachment: openInline, marks: marks, openDate: touch, contacts: contacts, sender: message.fromAddr, onContact: act, attachmentMenu: menuInline, height: $htmlHeight,
+                     attachments: inlineContext, openAttachment: openInline, marks: marks, openDate: touch, openedLink: { UsedLetters.opened($0, in: message) }, contacts: contacts, sender: message.fromAddr, onContact: act, attachmentMenu: menuInline, height: $htmlHeight,
                      onReady: { if !pageReady { Motion.run(.easeOut(duration: 0.18)) { pageReady = true } } }, onCard: inConversation, plain: plain)
             .frame(height: max(htmlHeight, 60))
             // White as the page (see its stylesheet), so the letter goes on under the bar to the edge.
@@ -461,7 +477,7 @@ struct LetterView: View {
         #else
         HTMLBodyView(html: html, showRemoteContent: showRemoteContent, translations: translations,
                      translating: translating, progress: progress,
-                     attachments: inlineContext, openAttachment: openInline, marks: marks, openDate: touch, contacts: contacts, sender: message.fromAddr, onContact: act, attachmentMenu: menuInline, height: $htmlHeight, onCard: inConversation, plain: plain)
+                     attachments: inlineContext, openAttachment: openInline, marks: marks, openDate: touch, openedLink: { UsedLetters.opened($0, in: message) }, contacts: contacts, sender: message.fromAddr, onContact: act, attachmentMenu: menuInline, height: $htmlHeight, onCard: inConversation, plain: plain)
             .frame(height: max(htmlHeight, 60))
         #endif
     }

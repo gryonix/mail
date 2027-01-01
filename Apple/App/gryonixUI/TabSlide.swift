@@ -2,28 +2,24 @@
 import SwiftUI
 import UIKit
 
-/// Changing tabs moves the screens sideways, as windows standing next to each other in the order of
-/// the bar: a tab to the right comes in from the right. SwiftUI's TabView has no
-/// hook for it, but it is drawn by a UITabBarController, whose delegate may give the movement. SwiftUI's
-/// own delegate stays in charge of everything else: this one stands in front of it and passes all on.
+/// Tabs slide sideways in the order of the bar
 @MainActor
 final class TabSlide: NSObject, UITabBarControllerDelegate {
     private enum Key { nonisolated(unsafe) static var slide: UInt8 = 0 }
 
     private weak var theirs: (NSObject & UITabBarControllerDelegate)?
-    private weak var store: MailStore?
+    private var isStill: () -> Bool = { false }
 
-    static func install(on bar: UITabBar, store: MailStore) {
-        guard let tabs = bar.delegate as? UITabBarController, !(tabs.delegate is TabSlide) else { return }
+    static func install(on tabs: UITabBarController, isStill: @escaping () -> Bool = { false }) {
+        guard !(tabs.delegate is TabSlide) else { return }
         let slide = TabSlide()
         slide.theirs = tabs.delegate as? (NSObject & UITabBarControllerDelegate)
-        slide.store = store
+        slide.isStill = isStill
         objc_setAssociatedObject(tabs, &Key.slide, slide, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         tabs.delegate = slide
-        DebugLog.write("tab slide: installed on \(type(of: tabs)), delegate \(slide.theirs.map { String(describing: type(of: $0)) } ?? "none")")
     }
 
-    // MARK: Everything else goes to SwiftUI
+    // MARK: Everything else goes on
 
     override func responds(to selector: Selector!) -> Bool {
         super.responds(to: selector) || MainActor.assumeIsolated { theirs?.responds(to: selector) ?? false }
@@ -37,22 +33,20 @@ final class TabSlide: NSObject, UITabBarControllerDelegate {
 
     func tabBarController(_ tabs: UITabBarController, animationControllerForTransitionFrom from: UIViewController,
                           to: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
-        // Coming up from the island or a notification: only the system's own opening is to be seen.
-        let arriving = store?.tabSetArriving == true
-        store?.tabSetArriving = false
-        guard !Motion.reduces, !arriving, tabs.view.window != nil,
+        guard !isStill(), !UIAccessibility.isReduceMotionEnabled, tabs.view.window != nil,
               let a = Self.place(of: from, in: tabs), let b = Self.place(of: to, in: tabs), a != b else { return nil }
         let rtl = tabs.view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         return SlideAnimator(forward: (b > a) != rtl)
     }
 
     private static func place(of controller: UIViewController, in tabs: UITabBarController) -> Int? {
-        tabs.viewControllers?.firstIndex(of: controller) ?? tabs.tabs.firstIndex { $0.viewController === controller }
+        if let place = tabs.viewControllers?.firstIndex(of: controller) { return place }
+        if #available(iOS 18.0, *) { return tabs.tabs.firstIndex { $0.viewController === controller } }
+        return nil
     }
 }
 
-/// The change itself is over at once and the movement is only drawn over it: UIKit takes no touches
-/// while a transition runs, and the next tab, touched quickly, was lost.
+/// Ends at once and only draws the movement
 private final class SlideAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     private let forward: Bool
 
@@ -77,7 +71,6 @@ private final class SlideAnimator: NSObject, UIViewControllerAnimatedTransitioni
         old.frame = to.frame
         old.isUserInteractionEnabled = false
         host.insertSubview(old, belowSubview: to)
-        // No bounce, and most of the way done early: it follows the finger that touched the bar.
         func slide(_ layer: CALayer, from a: CGFloat, to b: CGFloat) {
             let move = CASpringAnimation(perceptualDuration: 0.36, bounce: 0)
             move.keyPath = "transform.translation.x"

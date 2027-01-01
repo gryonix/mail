@@ -32,7 +32,13 @@ final class MenuInstaller {
 
     func install(store: MailStore) -> Bool {
         guard let bar = Self.tabBar() else { return false }
-        TabSlide.install(on: bar, store: store)
+        // Coming up from the island or a notification: only the system's own opening is to be seen.
+        if let tabs = bar.delegate as? UITabBarController {
+            TabSlide.install(on: tabs) { [weak store] in
+                defer { store?.tabSetArriving = false }
+                return Motion.reduces || store?.tabSetArriving == true
+            }
+        }
         if objc_getAssociatedObject(bar, &Key.presenter) is TabBarMenuPresenter { return true }
         let presenter = TabBarMenuPresenter(store: store)
         objc_setAssociatedObject(bar, &Key.presenter, presenter, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -92,7 +98,11 @@ final class TabBarMenuPresenter: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func present(in bar: UITabBar, at point: CGPoint) {
-        if let strip = bar.subviews.lazy.compactMap({ $0 as? SectionBar }).first(where: { !$0.isHidden }) {
+        if let plain = PlainSectionBar.shown(in: bar), !plain.isHidden {
+            if let held = plain.held(at: point) { open(held.name, over: held.box, in: bar) }
+            return
+        }
+        if #available(iOS 26.0, *), let strip = bar.subviews.lazy.compactMap({ $0 as? SectionBar }).first(where: { !$0.isHidden }) {
             if let held = strip.held(at: point) { open(held.name, over: held.box, in: bar) }
             return
         }

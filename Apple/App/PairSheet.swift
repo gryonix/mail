@@ -46,7 +46,7 @@ struct PairSheet: View {
         if late {
             Image(systemName: "wifi.exclamationmark").font(.system(size: 56)).foregroundStyle(.orange).padding(.vertical, 40)
             Text("Устройства не нашли друг друга. Откройте приложение на обоих и подключите их к одной сети Wi-Fi.").multilineTextAlignment(.center)
-            Button("Попробовать ещё раз") { begin() }.buttonStyle(.glassProminent).controlSize(.large)
+            Button("Попробовать ещё раз") { begin() }.glassButton(prominent: true).controlSize(.large)
         } else if searching {
             QuickTransferDotsView(from: QuickTransferDevice.current, to: "qrcode").padding(.vertical, 60)
             Text("Подключение…").foregroundStyle(.secondary)
@@ -70,7 +70,7 @@ struct PairSheet: View {
     @ViewBuilder private func done(_ name: String) -> some View {
         Image(systemName: "checkmark.circle.fill").font(.system(size: 72)).foregroundStyle(.green).padding(.vertical, 40)
         Text("Подключено: «\(name)»").font(.headline).multilineTextAlignment(.center)
-        Button("Готово") { dismiss() }.buttonStyle(.glassProminent).controlSize(.large)
+        Button("Готово") { dismiss() }.glassButton(prominent: true).controlSize(.large)
     }
 
     private func begin() {

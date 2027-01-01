@@ -31,9 +31,11 @@ struct SyncPage: View {
                         .swipeActions { if d.id != sync.mine { forget(d) } }
                             #endif
                 }
-                Button { pairing = true } label: { Label("Подключить по QR-коду", systemImage: "qrcode.viewfinder") }
-                    .accessibilityIdentifier("sync.pair")
-                    .sheet(isPresented: $pairing) { PairSheet() }
+                if Newer.system {
+                    Button { pairing = true } label: { Label("Подключить по QR-коду", systemImage: "qrcode.viewfinder") }
+                        .accessibilityIdentifier("sync.pair")
+                        .sheet(isPresented: $pairing) { PairSheet() }
+                }
             } header: {
                 InfoHeader(String(localized: "Устройства"), note: String(localized: "Каждое устройство включается отдельно, и отсюда можно включить любое. Новое устройство появляется здесь, когда на нём открыли приложение, и сначала выключено. Пока приложение открыто на устройствах рядом, они связаны напрямую: изменения приходят сразу, без iCloud, с квантово-устойчивым шифрованием. По QR-коду подключаются и без iCloud: тогда всё идёт только напрямую, когда устройства рядом."))
             }
@@ -43,6 +45,7 @@ struct SyncPage: View {
             } header: {
                 InfoHeader(OwnPart.name + (sync.enabled ? " (iCloud)" : ""), note: String(localized: "Календари, списки, заметки и контакты, которые не принадлежат ни одному ящику. Они общие для всех ваших устройств. «Только здесь»: раздел остаётся на этом устройстве. «Выключить»: он скрыт, но ничего не удаляется."))
             }
+            AccountCopySection()
             CopiesSection()
             DeviceTransferSection()
         }
@@ -137,8 +140,34 @@ struct OwnPartOff: View {
         } description: {
             Text("В этом разделе выключено то, что хранится на ваших устройствах.")
         } actions: {
-            Button("Включить") { withAnimation(Motion.smooth) { on() } }.buttonStyle(.glassProminent)
+            Button("Включить") { withAnimation(Motion.smooth) { on() } }.glassButton(prominent: true)
         }
+    }
+}
+
+/// What one account holds, copied into others: contacts, calendars, reminders, notes.
+private struct AccountCopySection: View {
+    var body: some View {
+        Section {
+            ForEach(AccountCopies.all.map(\.use)) { AccountCopyRow(copy: AccountCopies.of($0)) }
+        } header: {
+            InfoHeader(String(localized: "Между аккаунтами"), note: String(localized: "Всё из одного аккаунта само копируется в другой и дальше обновляется там. В копии ничего не удаляется."))
+        }
+        .task { await PeopleStore.shared.load() }
+    }
+}
+
+private struct AccountCopyRow: View {
+    let copy: any AccountCopying
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: { AccountCopyLine(copy: copy) }
+            #if os(macOS)
+            .buttonStyle(.plain)
+            #endif
+            .accessibilityIdentifier("sync.accounts." + (copy.use.part?.rawValue ?? ""))
+            .sheet(isPresented: $open) { AccountCopyPage(copy: copy).grown("copy|\(copy.use)") }
     }
 }
 

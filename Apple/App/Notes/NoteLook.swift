@@ -13,7 +13,7 @@ typealias NoteImage = NSImage
 
 extension NSAttributedString.Key {
     /// What a paragraph is, on every character of it, its line end too.
-    static let noteKind = Self("noteKind"), noteDone = Self("noteDone"), noteIndent = Self("noteIndent")
+    static let noteKind = Self("noteKind"), noteDone = Self("noteDone"), noteIndent = Self("noteIndent"), noteRight = Self("noteRight")
     /// What the person made of the words. The font follows from this and the kind.
     static let noteBold = Self("noteBold"), noteItalic = Self("noteItalic"), noteUnder = Self("noteUnder"), noteStrike = Self("noteStrike")
     static let noteLink = Self("noteLink"), noteColor = Self("noteColor")
@@ -76,11 +76,13 @@ enum NoteLook {
         return font
     }
 
-    static func paragraph(_ kind: NoteLine.Kind, indent: Int) -> NSParagraphStyle {
+    static func paragraph(_ kind: NoteLine.Kind, indent: Int, right: Bool = false) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
-        let left = kind.isList ? step * CGFloat(indent + 1) : kind == .quote ? 16 : step * CGFloat(indent)
+        // A point of a list moves as a whole, of any other paragraph only the first row does.
+        let left = kind.isList ? step * CGFloat(indent + 1) : kind == .quote ? 16 : 0
         p.headIndent = left
-        p.firstLineHeadIndent = left
+        p.firstLineHeadIndent = kind.isList || right ? left : left + step * CGFloat(indent)
+        if right { p.alignment = .right }
         p.lineSpacing = 2
         switch kind {
         case .title: p.paragraphSpacing = 6
@@ -116,7 +118,7 @@ enum NoteLook {
         var a: [NSAttributedString.Key: Any] = [
             .noteKind: line.kind.rawValue, .noteIndent: line.indent, .noteDone: done,
             .font: font(line.kind, bold: run.bold == true, italic: run.italic == true),
-            .paragraphStyle: paragraph(line.kind, indent: line.indent),
+            .paragraphStyle: paragraph(line.kind, indent: line.indent, right: line.right == true),
             .foregroundColor: done || line.kind == .quote ? faint : text,
         ]
         if run.bold == true { a[.noteBold] = true }
@@ -133,6 +135,7 @@ enum NoteLook {
             a[.backgroundColor] = color(mark).withAlphaComponent(0.2)
             if !done { a[.foregroundColor] = color(mark) }
         }
+        if line.right == true { a[.noteRight] = true }
         if line.folded == true { a[.noteFolded] = true }
         if hidden {
             a[.noteHidden] = true
@@ -154,6 +157,7 @@ enum NoteLook {
         var l = NoteLine((a[.noteKind] as? String).flatMap(NoteLine.Kind.init(rawValue:)) ?? .body)
         l.done = a[.noteDone] as? Bool ?? false
         l.indent = a[.noteIndent] as? Int ?? 0
+        l.right = a[.noteRight] as? Bool
         l.folded = a[.noteFolded] as? Bool
         return l
     }

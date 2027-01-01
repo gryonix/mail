@@ -68,6 +68,16 @@
 	<string>$(AppIdentifierPrefix)com.skaymer.gryonixmail.shared</string>
 	<key>GMMicrosoftClientID</key>
 	<string></string>
+	<key>GMShareGroup</key>
+	<string>$(GM_SHARE_GROUP)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>waze</string>
+		<string>citymapper</string>
+		<string>om</string>
+		<string>yandexmaps</string>
+	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -98,6 +108,10 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
+		<string>com.skaymer.gryonixmail.message</string>
+		<string>com.skaymer.gryonixmail.compose</string>
+		<string>com.skaymer.gryonixmail.calendar</string>
+		<string>com.skaymer.gryonixmail.place</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
@@ -115,6 +129,23 @@
 			<string>gryonixMail person</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.skaymer.gryonixmail.person</string>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>gryonixMail backup</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.skaymer.gryonixmail.backup</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gmbackup</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 </dict>

@@ -12,7 +12,8 @@ enum QuickNew: String {
 struct NewLetterControlIntent: AppIntent {
     static let title: LocalizedStringResource = "Новое письмо"
     static let isDiscoverable = false
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
         QuickNew.open?(.letter)
@@ -23,7 +24,8 @@ struct NewLetterControlIntent: AppIntent {
 struct NewEventControlIntent: AppIntent {
     static let title: LocalizedStringResource = "Новое событие"
     static let isDiscoverable = false
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
         QuickNew.open?(.event)
@@ -34,7 +36,8 @@ struct NewEventControlIntent: AppIntent {
 struct NewReminderControlIntent: AppIntent {
     static let title: LocalizedStringResource = "Новое напоминание"
     static let isDiscoverable = false
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
         QuickNew.open?(.reminder)

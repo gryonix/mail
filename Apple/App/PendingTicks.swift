@@ -182,6 +182,11 @@ enum AnsweredRings {
         UserDefaults.standard.set(Array((list.filter { !new.contains($0) } + new).suffix(100)), forKey: key)
     }
 
+    /// Pressed on the island while nothing here was known by that name.
+    static func add(island key: String) {
+        UserDefaults.standard.set(Array((list.filter { $0 != key } + [key]).suffix(100)), forKey: self.key)
+    }
+
     /// Unticked, or given a time again: it may ring.
     static func forget(_ r: Reminder) {
         let mine = keys(r), kept = list.filter { !mine.contains($0) }

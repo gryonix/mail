@@ -356,7 +356,7 @@ struct NoteKeyWrap: Codable, Sendable {
         return (try? AES.GCM.open(sealed, using: outer)).map { SymmetricKey(data: $0) }
     }
 
-    private static func derive(_ password: String, _ salt: Data, _ rounds: Int) -> SymmetricKey? {
+    static func derive(_ password: String, _ salt: Data, _ rounds: Int) -> SymmetricKey? {
         let secret = Data(password.precomposedStringWithCanonicalMapping.utf8)
         var out = Data(count: 32)
         let status = out.withUnsafeMutableBytes { o in salt.withUnsafeBytes { s in secret.withUnsafeBytes { p in
@@ -481,11 +481,11 @@ private struct NoteLockChoice: View {
             if let problem = lock.problem { Text(problem).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer(minLength: 0)
             Button { Task { await lock.chooseDevice() } } label: { Text(NotesLock.deviceCode).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                .buttonStyle(.glassProminent).controlSize(.large)
+                .glassButton(prominent: true).controlSize(.large)
             Button { own = true } label: { Text("Создать отдельный пароль").frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.borderless)
         }
         .padding(24)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { lock.prompt = nil }.tint(.primary) } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { CancelButton { lock.prompt = nil }.tint(.primary) } }
         .navigationDestination(isPresented: $own) { NotePasswordForm(changing: false, first: false) }
     }
 }
@@ -522,9 +522,9 @@ private struct NotePasswordForm: View {
         .navigationTitle(reset ? "Сбросить пароль" : changing ? "Сменить пароль" : "Выбор пароля")
         .inlineNavigationTitle()
         .toolbar {
-            if first { ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { lock.prompt = nil }.tint(.primary) } }
+            if first { ToolbarItem(placement: .cancellationAction) { CancelButton { lock.prompt = nil }.tint(.primary) } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm) { busy = true; Task { await lock.create(password, hint: hint, reset: reset) } }.disabled(password.isEmpty || password != again || busy)
+                ConfirmButton { busy = true; Task { await lock.create(password, hint: hint, reset: reset) } }.disabled(password.isEmpty || password != again || busy)
             }
         }
         .onAppear { here = true }
@@ -562,8 +562,8 @@ private struct NotePasswordAsk: View {
         .navigationTitle("Защищённая заметка")
         .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { lock.prompt = nil }.tint(.primary) }
-            ToolbarItem(placement: .confirmationAction) { Button(role: .confirm, action: go).disabled(password.isEmpty || busy) }
+            ToolbarItem(placement: .cancellationAction) { CancelButton { lock.prompt = nil }.tint(.primary) }
+            ToolbarItem(placement: .confirmationAction) { ConfirmButton(action: go).disabled(password.isEmpty || busy) }
         }
         .onAppear { here = true }
         #if os(iOS)
@@ -668,7 +668,7 @@ struct NoteLockedPage: View {
             Text("Эта заметка защищена паролем.").font(.title3.weight(.semibold))
             Text(lock.problem ?? (NotesLock.hasPassword ? String(localized: "Чтобы просмотреть эту заметку, введите пароль своих заметок.") : String(localized: "Чтобы просмотреть эту заметку, используйте Face ID, Touch ID или код-пароль.")))
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Показать заметку") { Task { _ = await lock.open(note) } }.buttonStyle(.glass).controlSize(.large).padding(.top, 8).accessibilityIdentifier("note.unlock")
+            Button("Показать заметку") { Task { _ = await lock.open(note) } }.glassButton().controlSize(.large).padding(.top, 8).accessibilityIdentifier("note.unlock")
         }
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

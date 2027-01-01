@@ -30,7 +30,7 @@
 "Переводить на" = "Vertalen naar";
 "Как в системе" = "Zoals systeem";
 "Переводить автоматически" = "Automatisch vertalen";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Het vertalen gebeurt door het Apple-model op het apparaat: e-mails worden nergens naartoe gestuurd. Automatisch wordt een e-mail alleen vertaald naar een andere taal dan hier gekozen.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatisch wordt een e-mail alleen vertaald naar een andere taal dan hier gekozen.";
 "1 строка" = "1 regel";
 "10 секунд" = "10 seconden";
 "2 строки" = "2 regels";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Herinner me aan feliciteren";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Om 17.00 uur op de verjaardag, als je nog niet hebt gefeliciteerd. Vanuit de melding kun je bellen of schrijven.";
 "Дни рождения" = "Verjaardagen";
+"Приложение карт" = "Kaarten-app";
+"Место в списке и письме" = "Plek in lijsten en e-mails";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Een lijst en een lange e-mail openen waar je was gebleven, ook nadat de app is gesloten. Een lijst die je meer dan een uur geleden hebt verlaten, opent bovenaan. Als dit uit staat, opent alles altijd bovenaan.";
+"Возвращаться к месту, где остановились" = "Terug naar waar ik was gebleven";
+"Категории в стиле Liquid Glass" = "Categorieën in Liquid Glass";
+"Использованные коды и ссылки" = "Gebruikte codes en links";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Zodra de code uit een e-mail is gekopieerd of de inloglink is geopend, gaat de e-mail naar de prullenmand wanneer je hem verlaat. Gemarkeerde e-mails blijven.";
+"Размытый фон шапки" = "Vervaagde kop";
+"Показывать категории" = "Categorieën tonen";

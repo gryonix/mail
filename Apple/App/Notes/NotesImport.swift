@@ -237,7 +237,7 @@ struct NotesImportPage: View {
             .formStyle(.grouped)
             .navigationTitle("Импортировать заметки")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(role: .close) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { CloseButton { dismiss() } } }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: NotesImport.types + [.folder], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { Task { await take(urls) } }

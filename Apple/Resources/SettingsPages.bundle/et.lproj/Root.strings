@@ -30,7 +30,7 @@
 "Переводить на" = "Tõlgi keelde";
 "Как в системе" = "Nagu süsteemis";
 "Переводить автоматически" = "Tõlgi automaatselt";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Tõlke teeb Apple'i mudel seadmes: kirju ei saadeta kuhugi. Automaatselt tõlgitakse kiri ainult muusse keelde kui siin valitud.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaatselt tõlgitakse kiri ainult muusse keelde kui siin valitud.";
 "1 строка" = "1 rida";
 "10 секунд" = "10 sekundit";
 "2 строки" = "2 rida";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Tuleta õnnitlemist meelde";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Sünnipäeval kell 17, kui te pole veel õnnitlenud. Teavitusest saab helistada või kirjutada.";
 "Дни рождения" = "Sünnipäevad";
+"Приложение карт" = "Kaardirakendus";
+"Место в списке и письме" = "Koht loendis ja kirjas";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Loend ja pikk kiri avanevad sealt, kus pooleli jäite, ka pärast rakenduse sulgemist. Üle tunni tagasi jäetud loend avaneb algusest. Kui see on väljas, avaneb kõik alati algusest.";
+"Возвращаться к месту, где остановились" = "Naase sinna, kus pooleli jäin";
+"Категории в стиле Liquid Glass" = "Kategooriad Liquid Glassi stiilis";
+"Использованные коды и ссылки" = "Kasutatud koodid ja lingid";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Kui kirja kood on kopeeritud või sisselogimislink avatud, läheb kiri prügikasti kohe, kui selle sulgete. Lipuga kirjad jäävad alles.";
+"Размытый фон шапки" = "Hägune päis";
+"Показывать категории" = "Kategooriate kuvamine";

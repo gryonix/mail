@@ -35,6 +35,8 @@ final class NoteHabits {
 
     private var uses: [String: [Date]]
     private var hidden: Set<String>
+    @ObservationIgnored private var plain: [String: String] = [:]
+    @ObservationIgnored private var worked: (day: Date, uses: [String: [Date]], habits: [NoteHabitModel.Habit])?
 
     private init() {
         uses = UserDefaults.standard.data(forKey: Self.usesKey).flatMap { try? JSONDecoder().decode([String: [Date]].self, from: $0) } ?? [:]
@@ -72,11 +74,15 @@ final class NoteHabits {
         let alive = Dictionary(store.alive.filter { !hidden.contains($0.id) && !$0.isEmpty }.map { ($0.id, $0) }) { a, _ in a }
         var out: [Suggestion] = []
         for e in events where !e.isBirthday && !e.isHoliday && e.title.count > 3 {
-            guard let note = alive.values.filter({ Self.belongs($0, to: e.title) }).max(by: { $0.modified < $1.modified }), !out.contains(where: { $0.id == note.id }) else { continue }
+            let named = words(e.title)
+            guard let note = alive.values.filter({ Self.belongs(words($0.title), to: named) }).max(by: { $0.modified < $1.modified }), !out.contains(where: { $0.id == note.id }) else { continue }
             out.append(Suggestion(note: note, reason: String(localized: "К событию «\(e.title)»")))
         }
         let known = alive.reduce(into: [String: [Date]]()) { $0[$1.key] = (uses[$1.key] ?? []) + [$1.value.created, $1.value.modified] }
-        for h in NoteHabitModel.habits(on: day, uses: known) {
+        // "My Day" is drawn anew with every change in the mail; the habits change once a day or with a note.
+        let today = Calendar.current.startOfDay(for: day)
+        if worked?.day != today || worked?.uses != known { worked = (today, known, NoteHabitModel.habits(on: day, uses: known)) }
+        for h in worked?.habits ?? [] {
             guard let note = alive[h.id], !out.contains(where: { $0.id == h.id }) else { continue }
             let name = day.formatted(.dateTime.weekday(.wide))
             out.append(Suggestion(note: note, reason: h.daily ? String(localized: "Обычно каждый день") : String(localized: "Обычно в этот день: \(name)")))
@@ -85,11 +91,18 @@ final class NoteHabits {
     }
 
     /// The title of the one stands in the title of the other as whole words.
-    private static func belongs(_ note: Note, to event: String) -> Bool {
-        func words(_ s: String) -> String { " " + s.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " " }
-        let a = words(note.title), b = words(event)
-        guard a.count > 5, b.count > 5 else { return false }
+    private static func belongs(_ a: String, to b: String) -> Bool {
+        guard a.utf8.count > 5, b.utf8.count > 5, a.count > 5, b.count > 5 else { return false }
         return a.contains(b) || b.contains(a)
+    }
+
+    /// A title as plain words. Kept: "My Day" asks for every note's title with every change in the mail.
+    private func words(_ title: String) -> String {
+        if let known = plain[title] { return known }
+        let made = " " + title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " "
+        if plain.count > 5000 { plain.removeAll() }
+        plain[title] = made
+        return made
     }
 
     #if DEBUG

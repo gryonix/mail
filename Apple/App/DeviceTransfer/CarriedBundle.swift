@@ -33,6 +33,10 @@ struct CarriedBundle: Codable {
     var accounts: [Account]
     /// The app's settings as a property list.
     var settings: Data
+    /// When it was packed; only in a backup.
+    var made: Date?
+    /// Its mailboxes, id and address, for what the settings say about one; only in a backup.
+    var mailboxes: [String: String]?
     /// Icons, sections and templates of the reminder lists.
     var reminderExtras: Data?
     /// The device's own calendars, lists and subscriptions (`MailEngine.localCarry`).
@@ -76,6 +80,85 @@ enum DeviceTransfer {
             reminderExtras: ReminderExtras.shared.carried(), own: store.engine.localCarry(), certificates: CertificateVault.all(),
             notes: notes.texts, noteFiles: notes.files, notesLeft: notes.left,
             people: ContactsMail.shared.ownCards, peopleLists: ContactsMail.shared.ownLists))
+    }
+
+    // MARK: A backup in a file
+
+    /// Notes, reminders, calendars, people and settings. No mailbox goes along: neither passwords and sign-ins nor the keys of
+    /// certificates; the letters are on the servers.
+    static func backup() async throws -> Data {
+        let store = MailStore.shared
+        await NotesStore.shared.load()
+        await ContactsMail.shared.load()
+        let notes = await NotesStore.shared.carried(files: 200 << 20)
+        let all = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        let settings = all.filter { TransferSettings.travels($0.key) }
+        var bundle = try CarriedBundle(
+            accounts: [], settings: PropertyListSerialization.data(fromPropertyList: settings, format: .binary, options: 0),
+            reminderExtras: ReminderExtras.shared.carried(), own: store.engine.localCarry(),
+            notes: notes.texts, noteFiles: notes.files, notesLeft: notes.left,
+            people: ContactsMail.shared.ownCards, peopleLists: ContactsMail.shared.ownLists)
+        bundle.made = .now
+        bundle.mailboxes = Dictionary(store.allAccounts.map { ($0.id, $0.email) }) { a, _ in a }
+        // The pictures as they are: as JSON they would be a third larger.
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return try encoder.encode(bundle)
+    }
+
+    static func read(backup data: Data) throws -> CarriedBundle { try PropertyListDecoder().decode(CarriedBundle.self, from: data) }
+
+    /// Brings back what is missing here. What is still here stays as it is, also where the backup has something older.
+    static func restore(_ bundle: CarriedBundle, settings wanted: Bool) async throws -> [CarriedLine] {
+        let engine = MailStore.shared.engine
+        // The lists that are here keep their names and colours.
+        let lists = try engine.ownLists()
+        let own = try engine.localRestore(carried: bundle.own)
+        for l in lists { try? engine.ownPutList(list: l) }
+        var done: [CarriedLine] = []
+        if own.events > 0 { done.append(.init(symbol: "calendar", text: String(localized: "Событий: \(Int(own.events))"))) }
+        if own.reminders > 0 { done.append(.init(symbol: "checklist", text: String(localized: "Напоминаний: \(Int(own.reminders))"))) }
+        if let texts = bundle.notes {
+            let count = await NotesStore.shared.bringBack(texts, files: bundle.noteFiles ?? [:])
+            if count > 0 { done.append(.init(symbol: "note.text", text: String(localized: "Заметок: \(count)"))) }
+        }
+        if let people = bundle.people, !people.isEmpty {
+            await ContactsMail.shared.load()
+            let here = ContactsMail.shared.ownCards, mine = ContactsMail.shared.ownLists
+            let missing = people.filter { here[$0.key] == nil }
+            // A list that is here gets back only those who come back now.
+            let groups = (bundle.peopleLists ?? [:]).reduce(into: [String: ContactsMail.Group?]()) { out, l in
+                if let have = mine[l.key] {
+                    let back = l.value.members.filter { missing[$0] != nil }
+                    if !back.isEmpty { out[l.key] = ContactsMail.Group(name: have.name, members: have.members.union(back)) }
+                } else { out[l.key] = l.value }
+            }
+            await ContactsMail.shared.adopt(cards: missing.mapValues { Optional($0) }, lists: groups)
+            if !missing.isEmpty { done.append(.init(symbol: "person.crop.circle", text: String(localized: "Контактов: \(missing.count)"))) }
+        }
+        if wanted {
+            // A mailbox that was set up anew has another id here.
+            let here = MailStore.shared.allAccounts
+            let ids = (bundle.mailboxes ?? [:]).compactMapValues { email in here.first { $0.email.lowercased() == email.lowercased() }?.id }
+                .filter { old, _ in !here.contains { $0.id == old } }
+            if let came = try PropertyListSerialization.propertyList(from: bundle.settings, format: nil) as? [String: Any] {
+                let d = UserDefaults.standard
+                for (key, value) in came where TransferSettings.travels(key) {
+                    let key = TransferSettings.renamed(key, ids)
+                    d.set(TransferSettings.joined(d.object(forKey: key), TransferSettings.renamed(value, ids)), forKey: key)
+                }
+            }
+            if let extras = bundle.reminderExtras, let renamed = TransferSettings.renamed(extras, ids) as? Data { ReminderExtras.shared.adopt(renamed) }
+            CalendarStore.shared.adoptSettings()
+            RemindersStore.shared.adoptSettings()
+            LetterTemplates.shared.adopt()
+            OwnPart.apply()
+            done.append(.init(symbol: "gearshape", text: String(localized: "Настройки")))
+        }
+        OwnCloud.shared.changed()
+        await CalendarStore.shared.reload(network: false)
+        await RemindersStore.shared.reload(network: false)
+        return done
     }
 
     // MARK: Unpacking
@@ -254,13 +337,13 @@ enum TransferSettings {
         "pushDeviceToken", "pushRegistered", "liveInstallID", "liveStartToken", "liveMailStartToken", "liveSentDigest",
         "islandEventsOpened", "islandEventsDismissed", "islandRemindersTold", "islandLocalRings", "islandTogether", "calendarSharedChecked", "calendarSharedIDs",
         "mailInvitationsSeen", "mailInvitationsSeen2", "pendingDeletes", "droppedInvitations", "urgentAlarms", "eventSnoozes",
-        "mailSelection", "mailTabSelection", "lastTab", "lastOpenedMessage", "calendarPlace", "settingsTab", "desktopSection", "rowFilter",
+        "mailSelection", "mailTabSelection", "lastTab", "lastOpenedMessage", "calendarPlace", "settingsTab", KeptPlace.key, MailPlaces.placesKey, "desktopSection", "rowFilter",
         "reminders", "mailEventLinks", "dismissedMailEvents", "eventTitles", "myCardContactID",
         "pendingTicks", "islandRingsAnswered", "islandRecalled", "installedVersion", "notesAgreed", DeviceSync.idKey, DeviceSync.pairedKey, ICloudSync.shelfKey, ICloudSync.shelfDatesKey,
         // Whether Apple's own data may be read, and what is copied from there: every device is asked for itself.
         "calendarUseSystem", "remindersUseSystem", "remindersHiddenSystem", "contactsUseSystem", "contactsCopyFrom", "contactsCopyTo",
         // A folder of this Mac.
-        "calendarShareFolder", "calendarShareFiles", "notesTakenFromMac",
+        "calendarShareFolder", "calendarShareFiles", "notesTakenFromMac", "lastBackup",
     ]
     private static let stayingPrefixes = ["NS", "Apple", "com.apple", "AK", "PK", "IN", "WebKit", "METAL", "debug", "iCloud", "keychainResigned", "badge|"]
 

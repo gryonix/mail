@@ -124,7 +124,7 @@ private struct PastCard: View {
             }
         }
         .padding(.horizontal, 19).padding(.top, 16).padding(.bottom, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
+        .frosted(.regular, in: .rect(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 

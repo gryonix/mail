@@ -22,13 +22,15 @@ enum NoteHTML {
                 continue
             }
             close(to: 0)
-            let inside = words(line).isEmpty ? "<br>" : words(line), shift = line.indent > 0 ? " data-indent=\"\(line.indent)\"" : ""
+            let inside = words(line).isEmpty ? "<br>" : words(line), edge = line.right == true ? "text-align:right" : ""
+            let look = edge.isEmpty ? "" : " style=\"\(edge)\""
+            let shift = line.indent > 0 ? " data-indent=\"\(line.indent)\" style=\"text-indent:\(line.indent * 2)em\(edge.isEmpty ? "" : ";" + edge)\"" : look
             switch line.kind {
-            case .title: out += "<h1>\(inside)</h1>"
-            case .heading: out += "<h2>\(inside)</h2>"
-            case .subheading: out += "<h3>\(inside)</h3>"
-            case .mono: out += "<pre>\(words(line).isEmpty ? " " : inside)</pre>"
-            case .quote: out += "<blockquote>\(inside)</blockquote>"
+            case .title: out += "<h1\(look)>\(inside)</h1>"
+            case .heading: out += "<h2\(look)>\(inside)</h2>"
+            case .subheading: out += "<h3\(look)>\(inside)</h3>"
+            case .mono: out += "<pre\(look)>\(words(line).isEmpty ? " " : inside)</pre>"
+            case .quote: out += "<blockquote\(look)>\(inside)</blockquote>"
             case .picture:
                 guard let file = line.file, let data = picture(file) else { continue }
                 out += "<div><img\(line.size == "s" ? " class=\"s\"" : "") name=\"\(escape(file))\" width=\"\(Int(line.width ?? 0))\" height=\"\(Int(line.height ?? 0))\" src=\"data:image/jpeg;base64,\(data.base64EncodedString())\"></div>"
@@ -63,9 +65,10 @@ enum NoteHTML {
     // MARK: Reading
 
     /// `picture` keeps the bytes of a picture and says the name of its file.
-    static func read(_ html: String, picture: (Data, String?) -> String?) -> [NoteLine] {
+    /// A whole note begins with its title; a pasted part (`titled` false) does not.
+    static func read(_ html: String, titled: Bool = true, picture: (Data, String?) -> String?) -> [NoteLine] {
         var lines: [NoteLine] = [], line = NoteLine(), run = NoteRun(), lists: [NoteLine.Kind] = []
-        var bold = 0, italic = 0, under = 0, strike = 0, links: [String] = [], colors: [NoteRun.Mark?] = [], table: [[String]]?, skip = 0, pre = 0, begun = false
+        var bold: [Bool] = [], spans: [NoteRun] = [], italic = 0, under = 0, strike = 0, links: [String] = [], colors: [NoteRun.Mark?] = [], table: [[String]]?, skip = 0, pre = 0, begun = false
         func end() {
             if begun { lines.append(line) }
             line = NoteLine(lists.last ?? .body)
@@ -73,10 +76,10 @@ enum NoteHTML {
         }
         func add(_ text: String) {
             guard !text.isEmpty, skip == 0 else { return }
-            run.bold = bold > 0 ? true : nil
-            run.italic = italic > 0 ? true : nil
-            run.under = under > 0 ? true : nil
-            run.strike = strike > 0 ? true : nil
+            run.bold = bold.contains(true) || spans.last?.bold == true ? true : nil
+            run.italic = italic > 0 || spans.last?.italic == true ? true : nil
+            run.under = under > 0 || spans.last?.under == true && links.isEmpty ? true : nil
+            run.strike = strike > 0 || spans.last?.strike == true ? true : nil
             run.link = links.last.flatMap { $0.isEmpty ? nil : $0 }
             run.color = colors.last ?? nil
             if table != nil {
@@ -103,6 +106,7 @@ enum NoteHTML {
         words(String(rest))
         end()
         while let l = lines.last, l.text.isEmpty, !l.kind.isBlock { lines.removeLast() }
+        if !titled { return lines }
         if lines.first?.kind == .body { lines[0].kind = .title }
         return lines.isEmpty ? [NoteLine(.title)] : lines
 
@@ -121,10 +125,12 @@ enum NoteHTML {
 
         func tag(_ t: Substring) {
             let off = t.hasPrefix("/"), name = t.drop { $0 == "/" }.prefix { $0.isLetter || $0.isNumber }.lowercased(), step = off ? -1 : 1
-            func start(_ kind: NoteLine.Kind) { end(); if !off { line.kind = kind; begun = kind != .body } }
+            func start(_ kind: NoteLine.Kind) { end(); if !off { line.kind = kind; line.right = right(t); begun = kind != .body } }
             switch name {
             case "head", "style", "script", "title": skip = max(0, skip + step)
-            case "b", "strong": bold = max(0, bold + step)
+            case "b", "strong": 
+                // Google Docs puts everything it copies into a `<b>` that is not bold.
+                if off { _ = bold.popLast() } else { bold.append(!has("font-weight:\\s*(normal|400)", t)) }
             case "i", "em": italic = max(0, italic + step)
             case "u": under = max(0, under + step)
             case "s", "strike", "del": strike = max(0, strike + step)
@@ -150,6 +156,14 @@ enum NoteHTML {
                     begun = true
                 }
             case "span":
+                if off { _ = spans.popLast() } else {
+                    var look = spans.last ?? NoteRun()
+                    if has("font-weight:\\s*(bold|[6-9]00)", t) { look.bold = true } else if has("font-weight:", t) { look.bold = nil }
+                    if has("font-style:\\s*italic", t) { look.italic = true }
+                    if has("text-decoration[a-z-]*:[^;]*underline", t) { look.under = true }
+                    if has("text-decoration[a-z-]*:[^;]*line-through", t) { look.strike = true }
+                    spans.append(look)
+                }
                 if off { _ = colors.popLast() } else { colors.append(NoteRun.Mark.allCases.first { (value("class", t) ?? "").contains("mark-\($0.rawValue)") } ?? colors.last ?? nil) }
             case "table":
                 if !off { end(); table = [] } else if let rows = table {
@@ -170,14 +184,14 @@ enum NoteHTML {
                 // A block inside a point of a list is that point's own.
                 if !lists.isEmpty { return }
                 end()
-                if !off { line.indent = Int(value("data-indent", t) ?? "") ?? 0 }
+                if !off { line.indent = Int(value("data-indent", t) ?? "") ?? 0; line.right = right(t) }
             case "br":
                 // An empty line is a `<br>` in a block of its own; elsewhere it breaks the line.
-                let kind = line.kind, l = line.indent
+                let kind = line.kind, l = line.indent, edge = line.right
                 begun = true
                 end()
                 if !lists.isEmpty { return }
-                if kind != .body && !lines.isEmpty { line.kind = kind; line.indent = l }
+                if kind != .body && !lines.isEmpty { line.kind = kind; line.indent = l; line.right = edge }
             case "img":
                 guard let src = value("src", t), src.hasPrefix("data:"), let comma = src.firstIndex(of: ","),
                       let data = Data(base64Encoded: String(src[src.index(after: comma)...]), options: .ignoreUnknownCharacters),
@@ -193,6 +207,13 @@ enum NoteHTML {
             default: break
             }
         }
+    }
+
+    private static func right(_ tag: Substring) -> Bool? { has(#"text-align:\s*right"#, tag) ? true : nil }
+
+    /// Whether the style of the tag says this.
+    private static func has(_ style: String, _ tag: Substring) -> Bool {
+        value("style", tag)?.range(of: style, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func value(_ name: String, _ tag: Substring) -> String? {

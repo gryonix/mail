@@ -29,11 +29,14 @@ struct GryonixShortcuts: AppShortcutsProvider {
         AppShortcut(intent: CreateEventIntent(),
                     phrases: ["Создай событие в \(.applicationName)", "Добавь событие в \(.applicationName)"],
                     shortTitle: "Создать событие", systemImageName: "calendar.badge.plus")
-        AppShortcut(intent: OpenAllInboxesIntent(),
-                    phrases: ["Открой все входящие в \(.applicationName)"],
-                    shortTitle: "Все входящие", systemImageName: "tray.2")
-        AppShortcut(intent: SendMailIntent(),
-                    phrases: ["Отправь письмо в \(.applicationName)"],
-                    shortTitle: "Отправить письмо", systemImageName: "paperplane")
+        // Ten are all the system takes.
+        if #available(iOS 27.0, macOS 27.0, *) {
+            AppShortcut(intent: SiriCreateReminder(),
+                        phrases: ["Новое напоминание в \(.applicationName)", "Напомни мне в \(.applicationName)"],
+                        shortTitle: "Создать напоминание", systemImageName: "checklist")
+            AppShortcut(intent: SiriCreateNote(),
+                        phrases: ["Новая заметка в \(.applicationName)", "Создай заметку в \(.applicationName)"],
+                        shortTitle: "Создать заметку", systemImageName: "note.text.badge.plus")
+        }
     }
 }

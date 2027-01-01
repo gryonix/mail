@@ -96,16 +96,16 @@ enum SettingsPages {
     static let symbols: [String: String] = [
         "hapticsLevel": "iphone.radiowaves.left.and.right",
         "previewLines": "text.alignleft", "afterRemoval": "arrow.turn.down.right", "markReadMode": "envelope.open", "showContactPhotos": "person.crop.circle",
-        "showBrandLogos": "building.2", "showToCcLabels": "at", "searchBarAlways": "magnifyingglass",
+        "showBrandLogos": "building.2", "showToCcLabels": "at", "searchBarAlways": "magnifyingglass", "mailKeepsScroll": "arrow.down.to.line",
         "swipeLeading1": "1.circle", "swipeLeading2": "2.circle", "swipeLeading3": "3.circle",
         "swipeTrailing1": "1.circle", "swipeTrailing2": "2.circle", "swipeTrailing3": "3.circle",
-        "handoffOn": "macbook.and.iphone", "askBeforeDeleting": "trash", "loadRemoteImages": "photo", "protectMailActivity": "hand.raised", "followUpDays": "clock.arrow.circlepath",
+        "showCategories": "rectangle.split.3x1", "categoriesOnPanel": "capsule", "headerBlurred": "square.tophalf.filled", "usedCodes": "key", "handoffOn": "macbook.and.iphone", "askBeforeDeleting": "trash", "loadRemoteImages": "photo", "protectMailActivity": "hand.raised", "followUpDays": "clock.arrow.circlepath",
         "threading": "bubble.left.and.bubble.right", "collapseReadInThreads": "rectangle.compress.vertical", "threadNewestFirst": "arrow.up", "completeThreads": "text.line.first.and.arrowtriangle.forward",
         "mutedThreadAction": "bell.slash", "blockedSenderAction": "nosign", "attachmentAutoMB": "paperclip",
         "alwaysBccMyself": "tray.and.arrow.down", "signature": "signature", "markedDomains": "exclamationmark.bubble", "quoteLevelButton": "text.quote", "attachmentsInReplies": "paperclip",
         "addLinkPreviews": "link", "undoSendDelay": "arrow.uturn.backward", "sentSound": "speaker.wave.2", "signLetters": "checkmark.seal", "encryptLetters": "lock",
         "fetchInterval": "arrow.clockwise", "notifyNewMail": "bell", "quietNewsletters": "bell.slash", "badgeUnread": "app.badge",
-        "calendarMode": "calendar", "calendarDayStyle": "calendar.day.timeline.left", "calendarShowDeclined": "calendar.badge.minus", "calendarWeekNumbers": "number", "newEventMinutes": "timer",
+        "calendarMode": "calendar", "calendarDayStyle": "calendar.day.timeline.left", "calendarShowDeclined": "calendar.badge.minus", "calendarWeekNumbers": "number", "newEventMinutes": "timer", "mapsApp": "map",
         "dayBriefTime": "sun.horizon", "wakeWorkdays": "briefcase", "wakeWeekend": "beach.umbrella", "ticketNotice": "ticket", "changeNotice": "calendar.badge.exclamationmark", "birthdayNotice": "gift",
         "liveIslandEnabled": "platter.filled.top.iphone", "remindersIsland": "platter.filled.top.iphone",
         "notesLockWay": "lock", "notesFaceID": "faceid", "notesOrder": "arrow.up.arrow.down", "notesByDate": "calendar", "notesGallery": "square.grid.2x2", "notesStart": "textformat.size",
@@ -156,7 +156,11 @@ struct SettingRow: View {
             Toggle(isOn: Binding(get: { UserDefaults.standard.object(forKey: item.id) as? Bool ?? usual }, set: { set($0) })) { name }
         case .choice(let values, let titles, let usual):
             Picker(selection: Binding(get: { stored(usual) }, set: { set($0) })) {
-                ForEach(Array(zip(values, titles)), id: \.0) { value, title in Text(title).tag(value) }
+                if item.id == MapsApp.key {
+                    ForEach(MapsApp.installed, id: \.rawValue) { Text(verbatim: $0.title).tag($0.rawValue) }
+                } else {
+                    ForEach(Array(zip(values, titles)), id: \.0) { value, title in Text(title).tag(value) }
+                }
             } label: { name }
         case .text(let usual):
             LabeledContent {
@@ -181,7 +185,11 @@ struct SettingRow: View {
         }
     }
 
-    private func stored(_ usual: String) -> String { UserDefaults.standard.object(forKey: item.id).map { "\($0)" } ?? usual }
+    private func stored(_ usual: String) -> String {
+        // The app chosen once may have been deleted.
+        if item.id == MapsApp.key { return MapsApp.current.rawValue }
+        return UserDefaults.standard.object(forKey: item.id).map { "\($0)" } ?? usual
+    }
 
     private func set(_ value: Any) {
         UserDefaults.standard.set(value, forKey: item.id)

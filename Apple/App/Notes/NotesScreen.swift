@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the list of notes shows.
-enum NotePlace: Hashable {
+enum NotePlace: Hashable, Codable {
     case all, folder(String), tags(Set<String>), deleted
 
     var folder: String? { if case .folder(let id) = self { id } else { nil } }
@@ -43,6 +43,8 @@ struct NotesScreen: View {
     @State private var path: [Step] = []
     @State private var place: NotePlace? = .all
     @State private var chosen: Set<String> = []
+    /// The note that was left open has been looked for.
+    @State private var returned = false
 
     var body: some View {
         Group {
@@ -79,6 +81,7 @@ struct NotesScreen: View {
                                     #if os(iOS)
                                     .modifier(TabBarAway())
                                     #endif
+                                    .grown("note|" + id)
                             }
                         }
                 }
@@ -113,7 +116,11 @@ struct NotesScreen: View {
         }
         .refreshable { NotesCloud.shared.changed(); await NotesMail.shared.syncAll() }
         .onChange(of: store.pendingOpen, initial: true) { openPending() }
-        .onChange(of: store.loaded) { openPending() }
+        .onChange(of: store.loaded) { comeBack(); openPending() }
+        .modifier(WaitsForPlace(on: !store.loaded && store.pendingOpen != nil || !returned && KeptPlace.read("notes", Kept.self) != nil))
+        .onAppear { comeBack() }
+        .onChange(of: here) { _, now in if returned { KeptPlace.write("notes", now) } }
+        .onChange(of: KeptPlace.shared.left["notes"]) { path = []; place = .all; chosen = [] }
     }
 
     @ViewBuilder private var detail: some View {
@@ -150,9 +157,42 @@ struct NotesScreen: View {
         if split { path = [.place(place ?? .all)] + (chosen.count == 1 ? chosen.map(Step.note) : []) }
     }
 
+    /// No place: the folders themselves.
+    private struct Kept: Codable, Equatable { var place: NotePlace?, note: String? }
+
+    private var here: Kept {
+        if split { return Kept(place: place ?? .all, note: chosen.count == 1 ? chosen.first : nil) }
+        var out = Kept()
+        for step in path { switch step { case .place(let p): out.place = p; case .note(let id): out.note = id } }
+        return out
+    }
+
+    /// The folder and the note that were open when the section was last left, at the same line.
+    private func comeBack() {
+        guard store.loaded, !returned else { return }
+        returned = true
+        guard store.pendingOpen == nil, store.wish == nil, !store.wantsNew, path.isEmpty, chosen.isEmpty, var to = KeptPlace.read("notes", Kept.self), var at = to.place else { return }
+        if case .folder(let id) = at {
+            let there = NoteFolder.account(id).map { box in store.mailAccounts.contains { $0.id == box } } ?? (store.ownOn && (id == NoteFolder.first || store.folder(id) != nil))
+            // The folder is gone: the folders on the iPhone, all the notes beside them.
+            if !there { if !split { return }; at = .all; to.note = nil }
+        }
+        if let id = to.note, store.notes[id].map({ !$0.gone && ($0.deleted != nil) == (at == .deleted) }) != true { to.note = nil }
+        if let id = to.note, let line = KeptPlace.read("noteLine", KeptPlace.Reading.self), line.note == id { KeptPlace.shared.reading = line }
+        withTransaction(\.disablesAnimations, true) {
+            if split {
+                place = at
+                if let id = to.note { Task { chosen = [id] } }
+            } else { path = [.place(at)] + (to.note.map { [.note($0)] } ?? []) }
+        }
+    }
+
     private func openPending() {
         guard let id = store.pendingOpen, store.loaded, let note = store.notes[id], !note.gone else { return }
         store.pendingOpen = nil
+        #if os(iOS)
+        if MailStore.shared.isArriving { Arrival.still() }
+        #endif
         let shown = note.account.map { box in store.mailAccounts.contains { $0.id == box } } ?? store.ownOn
         let home: NotePlace = note.deleted != nil ? .deleted : shown ? .folder(store.home(of: note)) : .all
         if split {
@@ -275,7 +315,7 @@ private struct NoteFolders: View {
                 Button { form = .new(in: nil) } label: { Label("Новая папка", systemImage: "folder.badge.plus") }.accessibilityIdentifier("notes.newFolder")
             }
             if !store.shownFolders.isEmpty {
-                ToolbarSpacer(.fixed, placement: .primaryAction)
+                BarSpace(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) { EditButton().tint(editing ? .notes : nil) }
             }
         }
@@ -476,7 +516,7 @@ struct NewNoteButton: View {
                 .frame(width: 50, height: 50).contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .frosted(.regular.interactive(), in: .circle)
         .accessibilityLabel("Новая заметка")
         .accessibilityIdentifier("note.new")
     }
@@ -580,7 +620,7 @@ struct NoteList: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(beside ? .inline : .large)
         // Only beside the small title: a line under the large one opens the page with its title folded.
-        .toolbar { ToolbarItem(placement: .subtitle) { Text("Заметок: \(all.count)").font(.caption2).foregroundStyle(.secondary) } }
+        .toolbar { SubtitleItem { Text("Заметок: \(all.count)").font(.caption2).foregroundStyle(.secondary) } }
         .navigationBarBackButtonHidden(picking)
         .searchable(text: Bindable(store).query, tokens: $kinds, placement: beside ? .automatic : .navigationBarDrawer(displayMode: .always), prompt: "Поиск в заметках") { Label($0.short, systemImage: $0.symbol) }
         .searchSuggestions {
@@ -723,7 +763,7 @@ struct NoteList: View {
                             folder: place == .all || isTags || folder?.filter != nil || searching ? store.name(of: store.home(of: note)) : nil)
         Group {
             if picking || beside { label } else {
-                Button { open(note.id) } label: { label }.buttonStyle(.plain)
+                Button { open(note.id) } label: { label.grows("note|" + note.id) }.buttonStyle(.plain)
             }
         }
         .tag(note.id)
@@ -758,6 +798,7 @@ struct NoteList: View {
                             Button { if picking { picked.formSymmetricDifference([note.id]) } else { open(note.id) } } label: {
                                 NoteCard(note: note, date: order == .created ? note.created : note.modified,
                                          ringed: picking ? picked.contains(note.id) : beside && chosen.contains(note.id))
+                                    .grows("note|" + note.id)
                             }
                             .buttonStyle(.plain)
                             .contextMenu { menu(note) }
@@ -850,11 +891,11 @@ struct NoteList: View {
         #if os(iOS)
         if canClose && !picking {
             ToolbarItem(placement: .primaryAction) { NotesLockButton() }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
         }
         ToolbarItem(placement: .primaryAction) {
             if picking {
-                Button(role: .confirm) { stopPicking() }.tint(.notes)
+                ConfirmButton { stopPicking() }.tint(.notes)
             } else if place == .deleted {
                 Menu {
                     Button { withAnimation(Motion.smooth) { picking = true } } label: { Label("Выбрать заметки", systemImage: "checkmark.circle") }
@@ -871,9 +912,9 @@ struct NoteList: View {
                 if place != .deleted, seen.count > 1 { Menu { lockChoices(seen) } label: { Label("Защитить", systemImage: "lock") }.menuIndicator(.hidden) }
                 Menu { options(all) } label: { Label("Вид", systemImage: gallery ? "square.grid.2x2" : "list.bullet") }.menuIndicator(.hidden)
             }
-            ToolbarSpacer(.fixed)
+            BarSpace(.fixed)
             ToolbarItem { Button(action: new) { Label("Новая заметка", systemImage: "square.and.pencil") } }
-            ToolbarSpacer(.fixed)
+            BarSpace(.fixed)
         }
         #endif
     }
@@ -935,7 +976,7 @@ struct NoteList: View {
                 Spacer()
                 Button("Удалить", role: .destructive) { remove(Array(picked)) }.tint(.red)
             }
-            .buttonStyle(.glass).controlSize(.large)
+            .glassButton().controlSize(.large)
             .disabled(picked.isEmpty)
             .padding(.horizontal, 20).padding(.bottom, 10)
         } else if place != .deleted {
@@ -964,7 +1005,7 @@ struct NoteRow: View {
                 }
                 .font(.subheadline).lineLimit(1)
                 if let folder {
-                    Label(folder, systemImage: "folder").font(.footnote).foregroundStyle(.secondary).labelIconToTitleSpacing(4).lineLimit(1)
+                    Label(folder, systemImage: "folder").font(.footnote).foregroundStyle(.secondary).iconGap(4).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

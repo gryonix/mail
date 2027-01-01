@@ -30,7 +30,7 @@
 "Переводить на" = "Ittraduċi għal";
 "Как в системе" = "Bħas-sistema";
 "Переводить автоматически" = "Ittraduċi awtomatikament";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "It-traduzzjoni ssir mill-mudell ta' Apple fuq il-mezz: l-ittri ma jintbagħtux xi mkien. Awtomatikament, ittra titradd biss f'lingwa differenti minn dik magħżula hawn.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Awtomatikament, ittra titradd biss f'lingwa differenti minn dik magħżula hawn.";
 "1 строка" = "1 linja";
 "10 секунд" = "10 sekondi";
 "2 строки" = "2 linji";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Fakkarni nawgura";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Fil-17:00 f’għeluq is-snin, jekk għadek ma awgurajtx. Min-notifika tista’ ċċempel jew tikteb.";
 "Дни рождения" = "Għeluq is-snin";
+"Приложение карт" = "App tal-mapep";
+"Место в списке и письме" = "Post fil-listi u l-ittri";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Lista u ittra twila jinfetħu fejn waqaft, anki wara li tingħalaq l-app. Lista li ħallejt aktar minn siegħa ilu tinfetaħ minn fuq. Meta dan ikun mitfi, kollox dejjem jinfetaħ minn fuq.";
+"Возвращаться к месту, где остановились" = "Erġa’ lura fejn waqaft";
+"Категории в стиле Liquid Glass" = "Kategoriji fi stil Liquid Glass";
+"Использованные коды и ссылки" = "Kodiċijiet u links użati";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Meta l-kodiċi ta’ email jiġi kkupjat jew il-link tad-dħul jinfetaħ, l-email tmur fil-landa hekk kif tagħlaqha. L-emails bil-bandiera jibqgħu.";
+"Размытый фон шапки" = "Intestatura mċajpra";
+"Показывать категории" = "Uri l-kategoriji";

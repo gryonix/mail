@@ -9,7 +9,10 @@ final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
     private(set) var results: [MKLocalSearchCompletion] = []
     @ObservationIgnored private let completer = MKLocalSearchCompleter()
 
-    override init() {
+    @ObservationIgnored private let limit: Int
+
+    init(limit: Int = 5) {
+        self.limit = limit
         super.init()
         completer.delegate = self
         completer.resultTypes = [.address, .pointOfInterest]
@@ -26,8 +29,8 @@ final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
     }
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        let found = Array(completer.results.prefix(5))
-        Task { @MainActor in self.results = found }
+        let found = completer.results
+        Task { @MainActor in self.results = Array(found.prefix(self.limit)) }
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
@@ -40,14 +43,14 @@ final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
         // is asked only when the suggestion has no address line.
         var address = completion.subtitle
         if address.isEmpty, let item = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: completion)).start().mapItems.first {
-            address = (item.address?.fullAddress ?? "").split(whereSeparator: \.isNewline).joined(separator: ", ")
+            address = (item.wholeAddress ?? "").split(whereSeparator: \.isNewline).joined(separator: ", ")
         }
         if address.isEmpty || address.hasPrefix(completion.title) { return address.isEmpty ? completion.title : address }
         return completion.title + ", " + address
     }
 }
 
-/// Opens an event's place in Apple Maps: the venue itself (a cinema, a restaurant) when Maps knows it,
+/// Opens an event's place in the person's maps app (`MapsApp`), in Apple's as the venue itself (a cinema, a restaurant) when Maps knows it,
 /// else the address. Asked for "name, address" Maps answers with the bare building, so the venue is
 /// looked for among points of interest only.
 @MainActor
@@ -67,7 +70,7 @@ enum PlaceMaps {
         return items.first { item in
             guard matches(name, item.name ?? "") else { return false }
             guard let spot else { return true }
-            return item.location.distance(from: CLLocation(latitude: spot.latitude, longitude: spot.longitude)) < 1000
+            return item.spot.distance(from: CLLocation(latitude: spot.latitude, longitude: spot.longitude)) < 1000
         }
     }
 
@@ -103,6 +106,7 @@ enum PlaceMaps {
     }
 
     static func open(_ location: String, near spot: CLLocationCoordinate2D? = nil, venue known: MKMapItem? = nil) async {
+        guard MapsApp.current == .apple else { return await MapsApp.open(EventPlace(location).query, near: spot) }
         var item = known
         if item == nil { item = await venue(for: location, near: spot) }
         #if os(macOS)
@@ -110,16 +114,7 @@ enum PlaceMaps {
         #else
         if let item, item.openInMaps() { return }
         #endif
-        var parts = URLComponents(string: "https://maps.apple.com/")
-        var query = [URLQueryItem(name: "q", value: EventPlace(location).query)]
-        if let spot { query.append(URLQueryItem(name: "ll", value: "\(spot.latitude),\(spot.longitude)")) }
-        parts?.queryItems = query
-        guard let url = parts?.url else { return }
-        #if os(macOS)
-        NSWorkspace.shared.open(url)
-        #else
-        await UIApplication.shared.open(url)
-        #endif
+        await MapsApp.open(EventPlace(location).query, near: spot)
     }
 }
 

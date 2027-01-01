@@ -30,7 +30,7 @@
 "Переводить на" = "Versti į";
 "Как в системе" = "Kaip sistemoje";
 "Переводить автоматически" = "Versti automatiškai";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Vertimą atlieka Apple modelis įrenginyje: laiškai niekur nesiunčiami. Automatiškai laiškas verčiamas tik į kitą kalbą nei čia pasirinkta.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatiškai laiškas verčiamas tik į kitą kalbą nei čia pasirinkta.";
 "1 строка" = "1 eilutė";
 "10 секунд" = "10 sekundžių";
 "2 строки" = "2 eilutės";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Priminti pasveikinti";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Gimtadienio dieną 17:00, jei dar nepasveikinote. Iš pranešimo galite paskambinti arba parašyti.";
 "Дни рождения" = "Gimtadieniai";
+"Приложение карт" = "Žemėlapių programa";
+"Место в списке и письме" = "Vieta sąraše ir laiške";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Sąrašas ir ilgas laiškas atsidaro ten, kur sustojote, ir uždarius programą. Prieš daugiau nei valandą paliktas sąrašas atsidaro nuo viršaus. Išjungus viskas visada atsidaro nuo viršaus.";
+"Возвращаться к месту, где остановились" = "Grįžti ten, kur sustojau";
+"Категории в стиле Liquid Glass" = "Kategorijos „Liquid Glass“ stiliumi";
+"Использованные коды и ссылки" = "Panaudoti kodai ir nuorodos";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Kai laiško kodas nukopijuotas arba prisijungimo nuoroda atidaryta, laiškas keliauja į šiukšlinę, vos jį uždarote. Laiškai su vėliavėle lieka.";
+"Размытый фон шапки" = "Sulieta antraštė";
+"Показывать категории" = "Rodyti kategorijas";

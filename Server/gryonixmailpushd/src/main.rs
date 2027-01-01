@@ -18,6 +18,10 @@ async fn main() {
 async fn run() -> Result<(), String> {
     let dir = PathBuf::from(std::env::var("GMP_DATA_DIR").unwrap_or_else(|_| "/var/lib/gryonixmailpushd".into()));
     let listen = std::env::var("GMP_LISTEN").unwrap_or_else(|_| "127.0.0.1:8480".into());
+    let allow_private = std::env::var("GMP_ALLOW_PRIVATE").is_ok_and(|v| v == "1");
+    if !allow_private {
+        gryonixmailcore::netpolicy::only_public();
+    }
     let keys = keys::load_or_create(&dir).map_err(|e| format!("keys: {e}"))?;
     println!("public key: {}", keys.public.encode());
 
@@ -41,7 +45,7 @@ async fn run() -> Result<(), String> {
             max_registrations: number("GMP_MAX_REGISTRATIONS", 1000),
             max_per_device: number("GMP_MAX_PER_DEVICE", 8),
             skip_verify: false,
-            allow_private: std::env::var("GMP_ALLOW_PRIVATE").is_ok_and(|v| v == "1"),
+            allow_private,
         },
     });
 

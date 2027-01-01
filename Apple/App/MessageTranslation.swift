@@ -20,6 +20,8 @@ final class MessageTranslation {
     var showing = false
     /// The letter's language, when it is confidently another one than the target.
     private(set) var foreignLanguage: String?
+    /// There is something to translate: the button is there on every letter, whatever its language seems to be.
+    private(set) var hasWords = false
     /// The language this letter is put into: the one from the settings, until another is picked for it.
     private(set) var language = TranslateTarget.code
 
@@ -81,7 +83,7 @@ final class MessageTranslation {
         let what = isPage ? (try? JSONEncoder().encode(pairs)).flatMap { String(data: $0, encoding: .utf8) } : text
         guard let what else { return }
         try? store.engine.saveTranslation(accountId: message.accountId, mailbox: message.mailbox, uid: message.uid,
-                                          lang: language + AIGeneration.tag + (isPage ? Self.pairsSuffix : Self.textSuffix), model: AIChoice.providerName, text: what)
+                                          lang: language + AIGeneration.tag + LetterTranslator.tag + (isPage ? Self.pairsSuffix : Self.textSuffix), model: LetterTranslator.first.rawValue, text: what)
     }
 
     /// What the person has put right before and stands here again: not translated anew.
@@ -116,6 +118,7 @@ final class MessageTranslation {
         progress = 0
         showing = false
         foreignLanguage = nil
+        hasWords = false
         language = TranslateTarget.code
         pairs = [:]
         text = nil
@@ -130,12 +133,27 @@ final class MessageTranslation {
             sample = HTMLText.split(html).texts.joined(separator: " ")
         }
         if sample.trimmingCharacters(in: .whitespacesAndNewlines).count < 20 { sample = message.preview }
-        foreignLanguage = TranslateTarget.detect(sample).flatMap { TranslateTarget.differs($0) ? $0 : nil }
+        // Up to eight stretches are judged: not in the moment the letter slides in.
+        let opened = generation, said = sample
+        let heard = await Task.detached(priority: .userInitiated) { TranslateTarget.detect(said) }.value
+        guard generation == opened, !Task.isCancelled else { return }
+        let whole = heard.flatMap { TranslateTarget.differs($0) ? $0 : nil }
+        // A forwarded letter: a few words of one's own, and below them the letter in another language.
+        foreignLanguage = whole
+        hasWords = HTMLText.hasWords(sample)
+        if whole == nil, hasWords {
+            let run = generation, page = bodyHTML, words = blocks.compactMap(\.text)
+            // Beside the letter, not before it: a long one takes a moment.
+            Task {
+                let part = await Task.detached(priority: .utility) { Self.foreignPart(of: page.map { HTMLText.split($0).texts } ?? words) }.value
+                if generation == run, foreignLanguage == nil { foreignLanguage = part }
+            }
+        }
 
         takeKept(store: store, message: message)
         if hasTranslation {
             phase = .done
-            showing = foreignLanguage != nil && TranslateTarget.auto
+            showing = whole != nil && TranslateTarget.auto
             return
         }
         // The model is made ready while the letter is being read, so a tap on
@@ -143,9 +161,18 @@ final class MessageTranslation {
         if foreignLanguage != nil {
             LocalTranslator.prewarm(into: TranslateTarget.englishName(of: language), code: language)
         }
-        if TranslateTarget.auto, foreignLanguage != nil, LocalTranslator.canTranslate {
+        if TranslateTarget.auto, whole != nil, LocalTranslator.canTranslate {
             await start(store: store, message: message)
         }
+    }
+
+    /// The other language most of a letter's foreign pieces are in, when there is more of it than a line.
+    nonisolated static func foreignPart(of texts: [String]) -> String? {
+        var size: [String: Int] = [:]
+        for t in texts.lazy.filter({ $0.count >= 30 }).prefix(150) {
+            if let code = TranslateTarget.detect(t), TranslateTarget.differs(code) { size[code, default: 0] += t.count }
+        }
+        return size.max { $0.value < $1.value }.flatMap { $0.value >= 60 ? $0.key : nil }
     }
 
     /// A translation into `language` made before: there at once, without asking the model.
@@ -153,7 +180,7 @@ final class MessageTranslation {
         func kept(_ suffix: String) -> String? {
             (try? store.engine.cachedTranslation(
                 accountId: message.accountId, mailbox: message.mailbox, uid: message.uid,
-                lang: language + AIGeneration.tag + suffix)).flatMap { $0.isEmpty ? nil : $0 }
+                lang: language + AIGeneration.tag + LetterTranslator.tag + suffix)).flatMap { $0.isEmpty ? nil : $0 }
         }
         if isPage {
             if let json = kept(Self.pairsSuffix), let data = json.data(using: .utf8),
@@ -180,7 +207,8 @@ final class MessageTranslation {
             takeKept(store: store, message: message)
             if hasTranslation { phase = .done }
         }
-        let task = Task { @MainActor in await self.translate(store: store, message: message) }
+        let people = [message.fromName, message.toAddrs, message.ccAddrs, store.composingAccount?.displayName ?? ""]
+        let task = Task { @MainActor in await Personal.$people.withValue(people) { await self.translate(store: store, message: message) } }
         job = task
         await task.value
     }
@@ -230,7 +258,7 @@ final class MessageTranslation {
                 if let data = try? JSONEncoder().encode(result), let json = String(data: data, encoding: .utf8) {
                     try? store.engine.saveTranslation(
                         accountId: message.accountId, mailbox: message.mailbox, uid: message.uid,
-                        lang: language + AIGeneration.tag + Self.pairsSuffix, model: AIChoice.providerName, text: json)
+                        lang: language + AIGeneration.tag + LetterTranslator.tag + Self.pairsSuffix, model: LetterTranslator.first.rawValue, text: json)
                 }
             } else {
                 let blocks = LetterTextBlocks.split(bodyText)
@@ -252,7 +280,7 @@ final class MessageTranslation {
                 text = done
                 try? store.engine.saveTranslation(
                     accountId: message.accountId, mailbox: message.mailbox, uid: message.uid,
-                    lang: language + AIGeneration.tag + Self.textSuffix, model: AIChoice.providerName, text: done)
+                    lang: language + AIGeneration.tag + LetterTranslator.tag + Self.textSuffix, model: LetterTranslator.first.rawValue, text: done)
             }
             phase = .done
             showing = true
@@ -409,19 +437,32 @@ extension MessageTranslation {
         let source = foreignLanguage ?? TranslateTarget.detect(whole.joined(separator: "\n").replacingOccurrences(of: HTMLText.keyMark, with: " ")) ?? ""
         // A sentence with bold words or links in it goes as a whole, whatever the language; only the system's
         // translator can tell afterwards which words are which. Without it, its pieces go with the rest.
+        // Whoever the person chose does it, and the helper what the first did not do well.
         var batch: [String] = []
-        for t in whole {
-            guard let phrase = phrases[t] else { batch.append(t); continue }
-            if let words = await SystemTranslator.translate(phrase, from: source, to: language) {
-                for (key, w) in zip(phrase.keys, words) { map[key] = Glossary.apply(to: w, code: language) }
+        let items = whole.map { phrases[$0] ?? LetterTranslator.item($0) }
+        // Each piece from its own language: a forwarded letter has two. What is in the wanted one already stays.
+        var answers = [[String]?](repeating: nil, count: items.count)
+        let own = items.map { TranslateTarget.detect($0.nodes.map(\.text).joined(separator: " ")) ?? source }
+        for code in Set(own) {
+            let some = items.indices.filter { own[$0] == code }
+            if TranslateTarget.same(code, language) {
+                for i in some { answers[i] = items[i].nodes.enumerated().map { k, node in (k > 0 && node.spaced ? " " : "") + node.text } }
             } else {
-                batch += phrase.nodes.map(\.text).filter { HTMLText.hasWords($0) && !batch.contains($0) }
+                for (i, words) in zip(some, await LetterTranslator.translate(some.map { items[$0] }, from: code, to: language)) { answers[i] = words }
             }
         }
+        for (t, (item, words)) in zip(whole, zip(items, answers)) {
+            if let words {
+                for (key, w) in zip(item.keys, words) { map[key] = Glossary.apply(to: w, code: language) }
+            } else if phrases[t] == nil { batch.append(t) } else {
+                batch += item.nodes.map(\.text).filter { HTMLText.hasWords($0) && !batch.contains($0) }
+            }
+        }
+        try Task.checkCancellation()
         // Which way it went, without a word of the letter.
         let weak = SystemTranslator.isNeeded(source, language)
         let ready = await SystemTranslator.isReady(from: source, to: language)
-        DebugLog.write("translate \(source)>\(language): \(whole.filter { phrases[$0] != nil }.count) sentences over tags, \(map.count) parts done, \(batch.count) texts left, \(weak && ready ? "system" : "model")")
+        DebugLog.write("translate \(source)>\(language): \(whole.filter { phrases[$0] != nil }.count) sentences over tags, \(map.count) parts done, \(batch.count) texts left, by \(LetterTranslator.tag), the rest \(weak && ready ? "system" : "model")")
         guard !batch.isEmpty else { return (map, nil) }
         if weak,
            let lines = await SystemTranslator.translate(batch, from: source, to: language) {
@@ -621,21 +662,21 @@ struct TranslationBanner: View {
                     Button("Остановить перевод") {
                         Motion.run(Motion.smooth) { translation.stop() }
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .controlSize(.small)
                 }
             case .done:
                 row(settled: translation.showing) {
                     icon(translation.showing ? Intelligence.symbol : "translate")
                     Text(translation.showing
-                         ? "Переведено ИИ: \(TranslateTarget.ownName(of: translation.language))"
+                         ? "\(LetterTranslator.first.name): \(TranslateTarget.ownName(of: translation.language))"
                          : "Есть перевод")
                         .contentTransition(.opacity)
                     Spacer(minLength: 8)
                     if translation.showing {
                         Button { fixing = true } label: { Image(systemName: "pencil").frame(minWidth: 30, minHeight: 30).contentShape(Circle()) }
                             .buttonStyle(.plain)
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .frosted(.regular.interactive(), in: .circle)
                             .accessibilityLabel("Исправить перевод")
                             .accessibilityIdentifier("translation.fix")
                             .help("Исправить перевод")
@@ -653,10 +694,12 @@ struct TranslationBanner: View {
                     } pick: { start($0) }
                 }
             case .idle:
-                if let language = translation.foreignLanguage {
+                if translation.hasWords {
                     row {
                         icon("translate")
-                        Text("Письмо на языке: \(TranslateTarget.name(of: language))")
+                        if let language = translation.foreignLanguage {
+                            Text("Письмо на языке: \(TranslateTarget.name(of: language))")
+                        } else { Text("Перевод") }
                         Spacer(minLength: 8)
                         // The language letters are always put into; the arrow has all the others.
                         LanguageSplitButton(title: TranslateTarget.ownName(of: TranslateTarget.code), languages: languages,
@@ -776,7 +819,7 @@ struct LanguageSplitButton: View {
         .buttonStyle(.plain)
         .font(.footnote.weight(.medium))
         .fixedSize()
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .frosted(.regular.interactive(), in: .capsule)
     }
 
     private func items(_ codes: [String]) -> some View {

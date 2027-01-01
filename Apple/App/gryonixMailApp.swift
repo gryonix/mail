@@ -64,7 +64,7 @@ struct GryonixMailApp: App {
         MailInvitations.registerCategory()
         #if DEBUG
         IntentSelfTest.runIfAsked()
-        if ProcessInfo.processInfo.arguments.contains("-gmAutoCalendar") {
+        if !Set(["-gmAutoCalendar", "-gmTurnDays"]).isDisjoint(with: ProcessInfo.processInfo.arguments) {
             Task { @MainActor in try? await Task.sleep(for: .seconds(2)); MailStore.shared.requestedTab = "calendar" }
         }
         #if os(iOS)
@@ -147,23 +147,13 @@ struct GryonixMailApp: App {
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 #endif
                 .onOpenURL { url in
+                    #if os(iOS)
+                    // From the Dynamic Island or a widget: the letter or the event it showed.
+                    if Arrival.wasTaken(url) || Arrival.open(url) { return }
+                    #endif
                     if url.scheme?.lowercased() == "mailto" { store.composeMailto(url) }
                     // Cards from Files, the Finder or another app.
                     if url.isFileURL, url.pathExtension.lowercased() == "vcf" { PeopleAsk.open(url); store.requestedTab = "contacts" }
-                    // From the Dynamic Island for new mail, or the mail widget: the letter it showed.
-                    if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == "message",
-                       let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
-                        func v(_ n: String) -> String? { items.first(where: { $0.name == n })?.value }
-                        if let acct = v("acct"), let box = v("mailbox"), let uid = v("uid").flatMap(UInt32.init) {
-                            // The number alone is not enough: the relay counts some mailboxes otherwise than the app
-                            // does, and a wrong letter opened, or none. Subject and sender settle it.
-                            var info: [AnyHashable: Any] = ["account": acct, "mailbox": box, "uid": NSNumber(value: uid)]
-                            if let s = v("subj") { info["subj"] = s }
-                            if let s = v("from") { info["from"] = s }
-                            if let s = v("mid") { info["mid"] = s }
-                            NotificationRouter.open(info)
-                        }
-                    }
                     // A calendar widget: the calendar as it was left, on the event that was touched if it was one.
                     if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == CalendarLink.host {
                         CalendarStore.shared.open(link: url)
@@ -175,18 +165,13 @@ struct GryonixMailApp: App {
                         store.selectedMessage = nil
                         store.requestedTab = "mail"
                     }
+                    // Something was shared from another app.
+                    if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == ShareBox.host { Task { await ShareInbox.take() } }
                     // A link from one note to another.
                     if let id = NoteLink.id(in: url) { NotesStore.shared.pendingOpen = id; store.requestedTab = "notes" }
                     // The widget "My Day".
                     if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == "day" { DayBrief.open() }
                     #if os(iOS)
-                    if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == "event",
-                       let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value {
-                        // From the Dynamic Island: the calendar opens the event it showed.
-                        CalendarStore.shared.pendingEventID = id
-                        LiveEvents.entered(id)
-                        store.requestedTab = "calendar"
-                    }
                     if url.scheme?.lowercased() == "gryonixmail", url.host?.lowercased() == "reminder",
                        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value {
                         Task {
@@ -201,7 +186,7 @@ struct GryonixMailApp: App {
                     }
                     #endif
                 }
-                .continuesHandoff(store: store)
+                .continuesHandoff()
                 .opensFound()
                 .task { await store.start() }
                 #if DEBUG
@@ -403,6 +388,8 @@ struct GryonixMailApp: App {
                 .task { await CloudSeal.test() }
                 .task { OwnCloud.test() }
                 .task { TranslationMemory.test() }
+                .task { await ShareInbox.test() }
+                .task { await BackupFile.test() }
                 .task { Groceries.test() }
                 .task { if !LocalTranslator.isAvailable { await SystemTranslator.findLanguages() } }
                 .task { await NotesLock.test() }
@@ -421,6 +408,7 @@ struct GryonixMailApp: App {
                 .onChange(of: scenePhase) { before, phase in
                     if phase == .active { NotesCloud.shared.returned(); Task { await NotesMail.shared.syncAll() }; Task { await ContactsMail.shared.syncAll(quietly: true) } } else { NotesStore.shared.saveAll() }
                     if phase == .active { NotesLock.shared.closeWhenIdle() }
+                    if phase == .active { Task { await ShareInbox.take() } }
                     #if os(iOS)
                     if phase == .background { NotesLock.shared.left() }
                     #endif

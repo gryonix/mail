@@ -486,7 +486,7 @@ enum DebugTabs {
                 for page in [SettingsPlace.mailbox("a0"), .sync, .myData, .delivery, .sections, .intelligence] {
                     store.requestedSettings = page
                     try? await Task.sleep(for: .seconds(1))
-                    for w in NSApp.windows where w !== window && w.isVisible && w.frame.width > 400 { shoot(w, "set-" + SettingsView.key(page).replacingOccurrences(of: "|", with: "-")) }
+                    for w in NSApp.windows where w !== window && w.isVisible && w.frame.width > 400 { shoot(w, "set-" + page.key.replacingOccurrences(of: "|", with: "-")) }
                 }
                 exit(0)
             case "seal", "sealreply":

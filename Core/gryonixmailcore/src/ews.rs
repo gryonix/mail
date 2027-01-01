@@ -117,7 +117,7 @@ fn auth_header(config: &AccountConfig, secret: &str) -> String {
 
 impl Client {
     pub async fn connect(config: &AccountConfig, secret: &str) -> Result<Self, MailError> {
-        let mut builder = reqwest::Client::builder()
+        let mut builder = crate::netpolicy::guard(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(15))
             .user_agent("gryonixMail")
             // NTLM belongs to one connection; HTTP/2 has none to give it.
@@ -139,6 +139,7 @@ impl Client {
         } else {
             endpoint(&config.jmap_url)
         };
+        crate::netpolicy::check(&url)?;
         let client = Self { http, auth, url, creds, ntlm: Default::default() };
         // The credential check, and a check that this really is EWS.
         client.folder_ids(&["inbox"]).await?;
@@ -720,6 +721,10 @@ async fn autodiscover(
         }
         let mut redirected = false;
         for url in urls {
+            if let Err(why) = asks_for_sign_in(http, &url, !url.starts_with("https://autodiscover.")).await {
+                tried.push(format!("{}: {why}", short_url(&url)));
+                continue;
+            }
             let resp = match http
                 .post(&url)
                 .header("Authorization", auth)
@@ -805,34 +810,13 @@ async fn autodiscover(
     // No Autodiscover: look for EWS under the usual names, on the domain and
     // on its parent (stud.example.edu → example.edu).
     let mut bases = vec![domain.to_string()];
-    let labels: Vec<&str> = domain.split('.').collect();
-    if labels.len() > 2 {
-        bases.push(labels[1..].join("."));
-    }
+    bases.extend(crate::caldav::parent_domains(domain).into_iter().next());
     for base in &bases {
         for host in ["mail", "webmail", "owa", "exchange", "outlook", ""] {
             let host = if host.is_empty() { base.clone() } else { format!("{host}.{base}") };
             let url = format!("https://{host}/EWS/Exchange.asmx");
-            let Ok(resp) = http
-                .post(&url)
-                .header("Content-Type", "text/xml; charset=utf-8")
-                .header("Content-Length", "0")
-                .timeout(Duration::from_secs(8))
-                .body(Vec::new())
-                .send()
-                .await
-            else {
-                continue;
-            };
-            if resp.status().as_u16() == 401 {
-                let offered = www_authenticate(&resp);
-                let ok = offered.iter().any(|h| {
-                    let h = h.to_ascii_lowercase();
-                    h.starts_with("basic") || h.starts_with("ntlm") || h.starts_with("negotiate")
-                });
-                if ok {
-                    return Ok(url);
-                }
+            if asks_for_sign_in(http, &url, host == *base).await.is_ok() {
+                return Ok(url);
             }
         }
     }
@@ -845,6 +829,36 @@ async fn autodiscover(
             "could not find the Exchange server automatically — enter its address (the one webmail opens on). Tried: {seen}"
         ),
     })
+}
+
+/// Whether the address may be given the password. It is asked without one first, and has to ask for a sign-in
+/// itself, under its own name. A domain's own website (`website`) also has to show that it is Exchange: it is
+/// often somebody else's host.
+async fn asks_for_sign_in(http: &reqwest::Client, url: &str, website: bool) -> Result<(), String> {
+    let resp = http
+        .post(url)
+        .header("Content-Type", "text/xml; charset=utf-8")
+        .header("Content-Length", "0")
+        .timeout(Duration::from_secs(10))
+        .body(Vec::new())
+        .send()
+        .await
+        .map_err(|e| if e.is_timeout() { "no answer (timeout)" } else if e.is_connect() { "cannot connect" } else { "failed" }.to_string())?;
+    let host = |u: &str| reqwest::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_string));
+    if host(resp.url().as_str()) != host(url) {
+        return Err(format!("leads to {}", short_url(resp.url().as_str())));
+    }
+    if resp.status().as_u16() != 401 {
+        return Err(format!("HTTP {}, no sign-in asked for", resp.status().as_u16()));
+    }
+    let offered: Vec<String> = www_authenticate(&resp).iter().map(|h| h.to_ascii_lowercase()).collect();
+    let offers = |kinds: &[&str]| offered.iter().any(|h| kinds.iter().any(|k| h.starts_with(k)));
+    let exchange = offers(&["ntlm", "negotiate"])
+        || ["x-feserver", "x-owa-version", "x-calculatedbetarget", "x-besku"].iter().any(|h| resp.headers().contains_key(*h));
+    if website && !exchange {
+        return Err("asks for a sign-in, but is not Exchange".into());
+    }
+    if offers(&["basic", "ntlm", "negotiate", "bearer"]) { Ok(()) } else { Err("401, offers no sign-in".into()) }
 }
 
 fn short_url(u: &str) -> String {
@@ -867,7 +881,7 @@ fn not_exchange(asked: &str, ended: &str, status: u16, content_type: &str, body:
         let rest = u.split("://").nth(1).unwrap_or(u);
         rest.split(['?', '#']).next().unwrap_or(rest).to_string()
     };
-    let lower = body.to_lowercase();
+    let lower = body.to_ascii_lowercase();
     let title = lower.find("<title>").and_then(|i| {
         let from = i + 7;
         lower[from..].find("</title>").map(|j| body[from..from + j].split_whitespace().collect::<Vec<_>>().join(" "))
@@ -1019,6 +1033,41 @@ fn to_header(account_id: &str, mailbox_name: &str, folder_id: &str, m: roxmltree
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One answer to every request; whether a password came along is said by the second.
+    async fn server(answer: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/autodiscover/autodiscover.xml", l.local_addr().unwrap());
+        let told = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let t = told.clone();
+        tokio::spawn(async move {
+            while let Ok((mut c, _)) = l.accept().await {
+                let mut b = [0u8; 4096];
+                let n = c.read(&mut b).await.unwrap_or(0);
+                if String::from_utf8_lossy(&b[..n]).to_ascii_lowercase().contains("authorization:") { t.store(true, std::sync::atomic::Ordering::SeqCst); }
+                let _ = c.write_all(format!("HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+            }
+        });
+        (url, told)
+    }
+
+    #[tokio::test]
+    async fn a_website_is_not_given_the_password() {
+        let http = reqwest::Client::new();
+        for (answer, website, may) in [
+            ("200 OK", true, false),
+            ("404 Not Found", false, false),
+            ("401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"shop\"", true, false),
+            ("401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"", false, true),
+            ("401 Unauthorized\r\nX-FEServer: EX1\r\nWWW-Authenticate: Basic realm=\"x\"", true, true),
+            ("401 Unauthorized\r\nWWW-Authenticate: NTLM", true, true),
+        ] {
+            let (url, told) = server(answer).await;
+            assert_eq!(asks_for_sign_in(&http, &url, website).await.is_ok(), may, "{answer}");
+            assert!(!told.load(std::sync::atomic::Ordering::SeqCst), "{answer}");
+        }
+    }
 
     #[test]
     fn a_failed_search_is_told_in_plain_words() {
@@ -1519,7 +1568,7 @@ pub fn recurrence_of_rule(rule: &str, start: &EventFields) -> Result<Recurrence,
     }
     // MO / 2TU / -1FR: the day, and which one of the month it is, if said.
     let split_day = |d: &str| -> Option<(Option<i32>, &'static str)> {
-        let code = &d[d.len().saturating_sub(2)..];
+        let code = d.get(d.len().saturating_sub(2)..)?;
         let name = weekday_name(code)?;
         let ord = d[..d.len() - 2].trim_start_matches('+');
         Some((if ord.is_empty() { None } else { ord.parse().ok() }, name))

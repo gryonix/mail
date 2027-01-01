@@ -171,7 +171,7 @@ struct UpcomingView: View {
     private func row(_ i: UpcomingItem) -> some View {
         HStack(spacing: 12) {
             #if os(iOS)
-            Button { show(i) } label: { face(i) }.buttonStyle(.plain)
+            Button { show(i) } label: { face(i).grows(Grow.letter(i.letter)) }.buttonStyle(.plain)
             #else
             face(i)
             #endif
@@ -252,7 +252,7 @@ struct UpcomingView: View {
     @ToolbarContentBuilder
     private var tools: some ToolbarContent {
         #if os(iOS)
-        if folderStyle { DefaultToolbarItem(kind: .search, placement: .bottomBar) } else { ToolbarItem { MailboxChooser() } }
+        if folderStyle { BottomSearch() } else { ToolbarItem { MailboxChooser() } }
         #else
         if sectionShown {
             ToolbarItem { MailboxChooser() }

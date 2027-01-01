@@ -30,7 +30,7 @@
 "Переводить на" = "Preložiť do";
 "Как в системе" = "Ako v systéme";
 "Переводить автоматически" = "Prekladať automaticky";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Preklad robí model Apple v zariadení: správy sa nikam neodosielajú. Automaticky sa správa prekladá iba do iného jazyka, ako je tu zvolený.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaticky sa správa prekladá iba do iného jazyka, ako je tu zvolený.";
 "1 строка" = "1 riadok";
 "10 секунд" = "10 sekúnd";
 "2 строки" = "2 riadky";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Pripomenúť blahoželanie";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "O 17:00 v deň narodenín, ak ste ešte nezablahoželali. Z hlásenia môžete zavolať alebo napísať.";
 "Дни рождения" = "Narodeniny";
+"Приложение карт" = "Aplikácia máp";
+"Место в списке и письме" = "Miesto v zozname a e-maile";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Zoznam aj dlhý e-mail sa otvoria tam, kde ste skončili, aj po zatvorení aplikácie. Zoznam opustený pred viac ako hodinou sa otvorí hore. Keď je voľba vypnutá, všetko sa vždy otvorí hore.";
+"Возвращаться к месту, где остановились" = "Vracať sa tam, kde som skončil";
+"Категории в стиле Liquid Glass" = "Kategórie v štýle Liquid Glass";
+"Использованные коды и ссылки" = "Použité kódy a odkazy";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Keď je kód z e-mailu skopírovaný alebo prihlasovací odkaz otvorený, e-mail sa po zatvorení presunie do koša. E-maily s vlajkou zostávajú.";
+"Размытый фон шапки" = "Rozmazaná hlavička";
+"Показывать категории" = "Zobraziť kategórie";

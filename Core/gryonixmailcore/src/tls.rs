@@ -161,7 +161,7 @@ async fn handshake_with(host: &str, tcp: TcpStream, config: ClientConfig) -> Res
 }
 
 async fn tcp(host: &str, port: u16) -> Result<TcpStream, MailError> {
-    tokio::time::timeout(WAIT, TcpStream::connect((host, port)))
+    tokio::time::timeout(WAIT, crate::netpolicy::connect(host, port))
         .await
         .map_err(|_| MailError::Network { message: format!("{host}:{port} did not answer") })?
         .map_err(MailError::network)

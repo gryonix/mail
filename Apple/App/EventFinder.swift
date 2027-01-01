@@ -50,7 +50,7 @@ enum EventFinder {
         One event per line, exactly six fields separated by " | ":
         title | date | start | end | place | words
         title: two to eight words in the language of the text, saying what happens, without the date and time.
-        date: YYYY-MM-DD. start and end: HH:MM on the 24-hour clock. place: the address, room or link. \
+        date: YYYY-MM-DD. start and end: HH:MM on the 24-hour clock. place: the name of the venue and its full address with street, number and town, or the room, or the link. \
         words: the words of the text that give the day and the hour, copied exactly.
         Write - for a field the text does not give. Never guess an hour or a place. \
         Today is \(f.string(from: now)). Work out words like "tomorrow" or "Friday" from today; a date without a year is the next one to come. \
@@ -76,7 +76,9 @@ enum EventFinder {
             var title = field(0).replacingOccurrences(of: #"^[-•\d.)\s]+(?=\p{L})"#, with: "", options: .regularExpression)
             guard (2...120).contains(title.count), let day = day(field(1), words: field(5), in: text, now: now) else { continue }
             title = title.prefix(1).uppercased() + title.dropFirst()
-            let said = place(of: field(5), in: text) ?? place(of: field(1), in: text)
+            // The words it points at may be the heading above ("Your appointment"): the hour stands where the day does.
+            let written = place(ofDay: day, in: text), told = place(of: field(5), in: text) ?? place(of: field(1), in: text)
+            let said = told.map { t in written.map { !text.lineRange(for: t).overlaps(text.lineRange(for: $0)) } ?? false } == false ? told : written
             let hour = hours(for: clock(field(2)), near: said, in: text)
             let (start, end, allDay) = times(day, hour)
             let place = field(4), known = squeezed(text).contains(squeezed(place)) && belongs(place, to: field(5), others: answer, in: text)
@@ -103,6 +105,12 @@ enum EventFinder {
         guard words.count > 1 else { return nil }
         let pattern = words.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"\s+"#)
         return text.range(of: pattern, options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// The words of that day, when the model did not copy them faithfully: the hour stands beside them.
+    private static func place(ofDay day: Date, in text: String) -> Range<String.Index>? {
+        let d = Calendar.current.dateComponents([.month, .day], from: day)
+        return Gist.days(in: text)?.first { $0.day.month == d.month && $0.day.day == d.day }?.range
     }
 
     /// A place said once, in the sentence of another event, is that event's ("Friday in the café. On the 5th the dentist").

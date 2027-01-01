@@ -46,7 +46,7 @@ struct NoteMenuItem {
     }
 
     private static func playground(_ writer: NoteWriter) -> [NoteMenuItem] {
-        guard !writer.plain, ImagePlaygroundViewController.isAvailable, let r = writer.view?.selected, r.length > 0 else { return [] }
+        guard #available(iOS 18.1, *), !writer.plain, ImagePlaygroundViewController.isAvailable, let r = writer.view?.selected, r.length > 0 else { return [] }
         return [NoteMenuItem(title: String(localized: "Добавить в Playground"), symbol: "apple.image.playground") { writer.onPlayground?((writer.storage.string as NSString).substring(with: r)) }]
     }
 
@@ -93,7 +93,9 @@ struct NoteMenuItem {
                 NoteMenuItem(title: String(localized: "Формат"), symbol: "textformat", children: looks(writer) + [styles, lists]),
                 NoteMenuItem(title: String(localized: "Отступ"), symbol: "increase.indent", children: [[
                     NoteMenuItem(title: String(localized: "Увеличить отступ"), symbol: "increase.indent") { writer.indent(by: 1) },
-                    NoteMenuItem(title: String(localized: "Уменьшить отступ"), symbol: "decrease.indent") { writer.indent(by: -1) }]]),
+                    NoteMenuItem(title: String(localized: "Уменьшить отступ"), symbol: "decrease.indent") { writer.indent(by: -1) }], [
+                    NoteMenuItem(title: String(localized: "По левому краю"), symbol: "text.alignleft", on: !tools.right) { writer.align(right: false) },
+                    NoteMenuItem(title: String(localized: "По правому краю"), symbol: "text.alignright", on: tools.right) { writer.align(right: true) }]]),
             ])
         }
         let link = link(writer)

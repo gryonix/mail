@@ -24,6 +24,7 @@ struct NotePage: View {
                 .transition(.opacity)
         } else {
             NoteSheet(id: id, new: new, close: close)
+                .handoff(section: "notes", title: String(localized: "Заметки"), id: id)
                 #if os(iOS)
                 .overlay { if away { Image(systemName: "lock.fill").font(.system(size: 56, weight: .semibold)).foregroundStyle(Color.notes).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(uiColor: .systemBackground)).ignoresSafeArea() } }
                 #endif
@@ -38,7 +39,7 @@ private struct NoteSheet: View {
     let close: () -> Void
 
     private enum Extra: Identifiable {
-        case moving, link, recording, scanner, camera, paper
+        case moving, link, recording, scanner, camera, paper, bar
         var id: Self { self }
     }
 
@@ -65,6 +66,7 @@ private struct NoteSheet: View {
     @State private var refusal: String?
     @State private var trouble: String?
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @AppStorage("notesLight") private var allLight = false
 
@@ -109,8 +111,13 @@ private struct NoteSheet: View {
             .onDisappear {
                 writer.tools.drawing?.drawing = false
                 NotePlayer.shared.stop()
+                keepLine()
                 store.leave(id)
             }
+            .onChange(of: phase) { was, _ in if was == .active { keepLine() } }
+            #if os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keepLine() }
+            #endif
             // Looked at for a while, not only passed by.
             .task {
                 try? await Task.sleep(for: .seconds(4))
@@ -137,7 +144,7 @@ private struct NoteSheet: View {
                 Task { await add(urls) }
             }
             .quickLookPreview($shown)
-            .imagePlaygroundSheet(isPresented: $playing, concept: concept) { url in Task { await add([url]) } }
+            .playgroundSheet(isPresented: $playing, concept: concept) { url in Task { await add([url]) } }
     }
 
     private func withPages(_ content: some View) -> some View {
@@ -157,12 +164,21 @@ private struct NoteSheet: View {
                 case .paper: NotePaperPage(id: id)
                 #if os(iOS)
                 case .scanner: NoteScanner { data in extra = nil; if let data { Task { await add(scan: data) } } }.ignoresSafeArea()
+                case .bar:
+                    NavigationStack {
+                        NoteBarPage().toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { extra = nil }.tint(.notes) } }
+                    }
                 case .camera: NoteCamera { taken in extra = nil; Task { await add(taken) } }.ignoresSafeArea()
                 #else
-                case .scanner, .camera: EmptyView()
+                case .scanner, .camera, .bar: EmptyView()
                 #endif
                 }
             }
+    }
+
+    /// The line at the top of the page: the note opens there when the section comes back to it.
+    private func keepLine() {
+        if writer.storage.length > 0, KeptPlace.keeps("notes") { KeptPlace.write("noteLine", KeptPlace.Reading(note: id, at: text.topLine)) }
     }
 
     private func begin() {
@@ -173,6 +189,10 @@ private struct NoteSheet: View {
         // What is added before the first touch goes to the end, not before the title.
         text.selected = NSRange(location: writer.end, length: 0)
         text.undoManager?.removeAllActions()
+        if let line = KeptPlace.shared.reading, line.note == id {
+            KeptPlace.shared.reading = nil
+            text.returnTo = line.at
+        }
         writer.onChange = { [id] in NotesStore.shared.write(id, $0) }
         writer.onLink = { extra = .link }
         writer.onFile = { choosingFile = true }
@@ -187,7 +207,7 @@ private struct NoteSheet: View {
         }
         text.onLink = { to in
             guard let url = URL(string: to) else { return }
-            if let other = NoteLink.id(in: url) { NotesStore.shared.pendingOpen = other } else { openURL(url) }
+            if let other = NoteLink.id(in: url) { NotesStore.shared.pendingOpen = other } else if SafeLink.allowedInNote(url) { openURL(url) } else { Haptics.play(.failure) }
         }
         text.isEditable = !binned
         #if os(macOS)
@@ -313,7 +333,7 @@ private struct NoteSheet: View {
                     if !plain { Button { if writer.tools.drawing == nil { draw() } else { stopDrawing() } } label: { Label("Рисунок", systemImage: "pencil.tip.crop.circle") } }
                     Menu { attachments } label: { Label("Вложения", systemImage: "paperclip") }.menuIndicator(.hidden)
                 }
-                ToolbarSpacer(.flexible)
+                BarSpace(.flexible)
             }
             #endif
             if note.isLocked {
@@ -321,7 +341,7 @@ private struct NoteSheet: View {
             }
             #if os(iOS)
             if writer.tools.drawing != nil {
-                ToolbarItem(placement: .primaryAction) { Button(role: .confirm) { stopDrawing() }.tint(.notes).accessibilityIdentifier("note.done") }
+                ToolbarItem(placement: .primaryAction) { ConfirmButton { stopDrawing() }.tint(.notes).accessibilityIdentifier("note.done") }
             } else { ordinary(note) }
             #else
             ordinary(note)
@@ -347,7 +367,7 @@ private struct NoteSheet: View {
                     Button { text.undoManager?.redo() } label: { Label(String(localized: "action.redo", defaultValue: "Повторить"), systemImage: "arrow.uturn.forward") }
                 } label: { Label(String(localized: "action.undo", defaultValue: "Отменить"), systemImage: "arrow.uturn.backward") } primaryAction: { text.undoManager?.undo() }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
         }
         #endif
         ToolbarItem(placement: .primaryAction) {
@@ -362,9 +382,9 @@ private struct NoteSheet: View {
         }
         #if os(iOS)
         if writer.tools.writing || writer.tools.inTable {
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            BarSpace(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button(role: .confirm) { formats = false; writer.tools.leaveTable += 1; text.resignFirstResponder() }.tint(.notes).accessibilityIdentifier("note.done")
+                ConfirmButton { formats = false; writer.tools.leaveTable += 1; text.resignFirstResponder() }.tint(.notes).accessibilityIdentifier("note.done")
             }
         }
         #endif
@@ -412,6 +432,9 @@ private struct NoteSheet: View {
                     Button { store.change([id]) { $0.light = !light } } label: { Label(light ? "Использовать тёмный фон" : "Использовать светлый фон", systemImage: light ? "moon" : "sun.max") }
                 }
             }
+            #if os(iOS)
+            Button { extra = .bar } label: { Label("Панель заметок", systemImage: "slider.horizontal.3") }
+            #endif
             Divider()
             NoteUses(note: note)
             NoteExports(note: note)
@@ -474,7 +497,7 @@ private struct NoteSheet: View {
             if formats {
                 NoteFormats(writer: writer, plain: plain) { show(false) }
                     .padding(16)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 30, style: .continuous))
+                    .frosted(.regular, in: .rect(cornerRadius: 30, style: .continuous))
                     .padding(.horizontal, 10)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if writer.tools.writing || writer.tools.inTable {
@@ -490,7 +513,7 @@ private struct NoteSheet: View {
                         if !plain { button("Рисунок", "pencil.tip.crop.circle") { draw() } }
                     }
                     .padding(.horizontal, 6)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .frosted(.regular.interactive(), in: .capsule)
                     Spacer()
                     NewNoteButton(action: new)
                 }
@@ -544,7 +567,7 @@ struct NotePaperPage: View {
             }
             .navigationTitle("Линии и клетки")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .tint(.notes)
         #if os(iOS)
@@ -642,11 +665,18 @@ struct NoteFormats: View {
                     look("list.dash", "Тире", tools.kind == .dash) { writer.set(.dash) }
                     look("list.number", "Номера", tools.kind == .number) { writer.set(.number) }
                 }
+                strip { look("text.quote", "Блок цитаты", tools.kind == .quote) { writer.set(.quote) } }.frame(maxWidth: 80)
+            }
+            HStack(spacing: 8) {
                 strip {
-                    look("decrease.indent", "Левее", false) { writer.indent(by: -1) }
-                    look("increase.indent", "Правее", false) { writer.indent(by: 1) }
+                    look("decrease.indent", "Уменьшить отступ", false) { writer.indent(by: -1) }
+                    look("increase.indent", "Увеличить отступ", false) { writer.indent(by: 1) }
                 }
-                strip { look("text.quote", "Блок цитаты", tools.kind == .quote) { writer.set(.quote) } }
+                strip {
+                    look("text.alignleft", "По левому краю", !tools.right) { writer.align(right: false) }
+                    look("text.alignright", "По правому краю", tools.right) { writer.align(right: true) }
+                }
+                .disabled(tools.kind.isList).opacity(tools.kind.isList ? 0.35 : 1)
             }
         }
     }

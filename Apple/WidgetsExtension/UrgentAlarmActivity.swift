@@ -6,6 +6,7 @@ import WidgetKit
 
 /// An urgent reminder that was snoozed, until it rings again: the list's symbol, what it is, the time left.
 /// The ringing itself is drawn by the system, with the symbol and words the app gave it (`UrgentAlarms`).
+@available(iOS 26.0, *)
 struct UrgentAlarmActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<UrgentReminderMeta>.self) { context in
@@ -55,6 +56,7 @@ struct UrgentAlarmActivity: Widget {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmContent {
     let id: String
     let meta: UrgentReminderMeta
@@ -70,6 +72,7 @@ private struct UrgentAlarmContent {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmSymbol: View {
     let content: UrgentAlarmContent
     let size: CGFloat
@@ -82,6 +85,7 @@ private struct UrgentAlarmSymbol: View {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmWords: View {
     let content: UrgentAlarmContent
     var body: some View {
@@ -97,6 +101,7 @@ private struct UrgentAlarmWords: View {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmCaption: View {
     let content: UrgentAlarmContent
     var body: some View {
@@ -104,6 +109,7 @@ private struct UrgentAlarmCaption: View {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmClock: View {
     let content: UrgentAlarmContent
     var body: some View {
@@ -119,6 +125,7 @@ private struct UrgentAlarmClock: View {
     }
 }
 
+@available(iOS 26.0, *)
 private struct UrgentAlarmButtons: View {
     let content: UrgentAlarmContent
     var body: some View {

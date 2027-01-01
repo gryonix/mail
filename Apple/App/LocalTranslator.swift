@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -8,13 +9,25 @@ import FoundationModels
 /// no agreement to make. The price is a smaller model than a hosted one, a
 /// limited list of languages, and a device that has Apple Intelligence on.
 enum LocalTranslator {
-    /// Why it cannot be used right now, or nil when it can.
+    /// Why it cannot be used right now, or nil when it can. Asked by every row of the list, and the system takes its time to
+    /// answer: the answer is good for two seconds.
     static var unavailableReason: String? {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let known = answer.withLock({ $0 }), now - known.at < 2 { return known.reason }
+        let reason = askedAnew
+        answer.withLock { $0 = (reason, now) }
+        return reason
+    }
+
+    private static let answer = OSAllocatedUnfairLock<(reason: String?, at: TimeInterval)?>(initialState: nil)
+
+    private static var askedAnew: String? {
         #if DEBUG
         // `-gmNoModel YES`: as on an iPhone without Apple Intelligence.
         if UserDefaults.standard.bool(forKey: "gmNoModel") { return String(localized: "Это устройство не поддерживает Apple Intelligence.") }
         #endif
         #if canImport(FoundationModels)
+        guard #available(iOS 26.0, *) else { return String(localized: "Модель на устройстве недоступна в этой системе.") }
         switch SystemLanguageModel.default.availability {
         case .available:
             return nil
@@ -40,6 +53,19 @@ enum LocalTranslator {
     /// Letters are translated without Apple's model too, by the translator of the system.
     static var canTranslate: Bool { true }
 
+    #if canImport(FoundationModels)
+    /// Apple's own list of languages. Every row of the mail asks, and the question goes to the system: the answer is kept for a minute.
+    static func knows(_ code: String) -> Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let kept = known.withLock({ $0[code] }), now - kept.at < 60 { return kept.yes }
+        let yes = SystemLanguageModel.default.supportsLocale(Locale(identifier: code))
+        known.withLock { $0[code] = (yes, now) }
+        return yes
+    }
+    private static let known = OSAllocatedUnfairLock<[String: (yes: Bool, at: TimeInterval)]>(initialState: [:])
+    #endif
+
     /// Whether the on-device model is allowed to write in this language. Apple's
     /// own list does not name Russian, yet the model does write it here, so Russian
     /// is let through whatever `supportsLocale` says, on purpose. Any
@@ -48,7 +74,7 @@ enum LocalTranslator {
         if !isAvailable { return SystemTranslator.offered.contains(String(code.prefix(2))) }
         #if canImport(FoundationModels)
         if code.lowercased().hasPrefix("ru") { return true }
-        return SystemLanguageModel.default.supportsLocale(Locale(identifier: code))
+        return knows(code)
         #else
         false
         #endif
@@ -61,6 +87,7 @@ enum LocalTranslator {
     /// model's safety guardrails were triggered". `permissiveContentTransformations`
     /// is Apple's setting for exactly this: the input may be anything, the
     /// answer is that same text transformed. Mail is still never acted on.
+    @available(iOS 26.0, *)
     static let mailModel = SystemLanguageModel(guardrails: .permissiveContentTransformations)
     #endif
 
@@ -118,7 +145,7 @@ enum LocalTranslator {
     /// answer does not wait for that.
     static func prewarm(into languageName: String, code: String) {
         #if canImport(FoundationModels)
-        guard isAvailable else { return }
+        guard #available(iOS 26.0, *), isAvailable else { return }
         LanguageModelSession(model: mailModel, instructions: instructions(languageName, code: code)).prewarm()
         #endif
     }
@@ -132,6 +159,7 @@ enum LocalTranslator {
             if let source = TranslateTarget.detect(text), let done = await SystemTranslator.translate(text, from: source, to: code) { return done }
             throw LocalTranslatorError(message: String(localized: "Для перевода нужны языки, их предложит загрузить система. Потом нажмите «Повторить»."))
         }
+        guard #available(iOS 26.0, *) else { throw LocalTranslatorError(message: String(localized: "Модель на устройстве недоступна в этой системе.")) }
         guard await supports(code) else {
             throw LocalTranslatorError(message: String(localized: "Модель на устройстве не умеет переводить на этот язык. Выберите другой язык или другую модель в «Ящики» → «ИИ»."))
         }
@@ -152,7 +180,7 @@ enum LocalTranslator {
                 if !SystemTranslator.isClean(last, code: code),
                    let again = try? await LanguageModelSession(model: mailModel, instructions: instructions).respond(to: wrap(piece)).content,
                    SystemTranslator.isClean(again, code: code) { last = again }
-                out.append(last)
+                out.append(RussianForms.mended(last, code: code).text)
             } catch {
                 throw LocalTranslatorError(message: String(localized: "Модель на устройстве не смогла перевести письмо: \(error.localizedDescription)"), refused: true)
             }

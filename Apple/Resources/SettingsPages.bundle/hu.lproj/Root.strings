@@ -30,7 +30,7 @@
 "Переводить на" = "Fordítási nyelv";
 "Как в системе" = "Rendszer szerint";
 "Переводить автоматически" = "Automatikus fordítás";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "A fordítást az eszközön futó Apple-modell végzi: a levelek sehova nem kerülnek elküldésre. Automatikusan a levél csak az itt kiválasztottól eltérő nyelvre fordítódik.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatikusan a levél csak az itt kiválasztottól eltérő nyelvre fordítódik.";
 "1 строка" = "1 sor";
 "10 секунд" = "10 másodperc";
 "2 строки" = "2 sor";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Emlékeztessen a köszöntésre";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "A születésnapon 17:00-kor, ha még nem köszöntötted fel. Az értesítésből hívhatsz vagy írhatsz.";
 "Дни рождения" = "Születésnapok";
+"Приложение карт" = "Térképalkalmazás";
+"Место в списке и письме" = "Hely a listában és a levélben";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "A lista és a hosszú levél ott nyílik meg, ahol abbahagyta, az alkalmazás bezárása után is. Az egy óránál régebben elhagyott lista a tetején nyílik meg. Kikapcsolva mindig minden a tetején nyílik meg.";
+"Возвращаться к месту, где остановились" = "Visszatérés oda, ahol abbahagytam";
+"Категории в стиле Liquid Glass" = "Kategóriák Liquid Glass stílusban";
+"Использованные коды и ссылки" = "Felhasznált kódok és linkek";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Ha a levélben lévő kódot kimásolta vagy a bejelentkezési linket megnyitotta, a levél bezárásakor a kukába kerül. A megjelölt levelek maradnak.";
+"Размытый фон шапки" = "Elmosott fejléc";
+"Показывать категории" = "Kategóriák megjelenítése";

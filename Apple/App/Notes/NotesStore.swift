@@ -72,13 +72,15 @@ final class NotesStore {
         return notes.values.filter { n in !n.gone && n.account.map(boxes.contains) ?? ownOn }
     }
     var alive: [Note] { here.filter { $0.deleted == nil } }
+    /// Without the copies kept of them in other accounts: those stand in their own place only.
+    private var originals: [Note] { alive.filter { !$0.isCopy } }
     var deleted: [Note] { here.filter { $0.deleted != nil }.sorted { $0.deleted! > $1.deleted! } }
     var shownFolders: [NoteFolder] { !ownOn ? [] : folders.filter { !$0.gone }.sorted { $0.order < $1.order } }
 
     /// `nil` is every note there is.
     func list(_ folder: String?, order: Order, turned: Bool = false) -> [Note] {
         let filter = folder.flatMap(self.folder)?.filter
-        let here = alive.filter { n in filter.map { fits(n, $0) } ?? (folder == nil || home(of: n) == folder) }
+        let here = folder == nil ? originals : filter.map { f in originals.filter { fits($0, f) } } ?? alive.filter { home(of: $0) == folder }
         let all = switch order {
         case .edited: here.sorted { $0.modified > $1.modified }
         case .created: here.sorted { $0.created > $1.created }
@@ -102,7 +104,7 @@ final class NotesStore {
     }
     @ObservationIgnored private var tagsKnown: [String: (at: Date, tags: [String])] = [:]
 
-    var allTags: [String] { Set(alive.flatMap(tags(of:))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+    var allTags: [String] { Set(originals.flatMap(tags(of:))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
 
     func notes(_ tags: Set<String>, any: Bool, order: Order, turned: Bool = false) -> [Note] {
         list(nil, order: order, turned: turned).filter { n in
@@ -112,8 +114,8 @@ final class NotesStore {
     }
 
     func count(_ folder: String?) -> Int {
-        if let filter = folder.flatMap(self.folder)?.filter { return alive.count { fits($0, filter) } }
-        return alive.count { folder == nil || home(of: $0) == folder }
+        if let filter = folder.flatMap(self.folder)?.filter { return originals.count { fits($0, filter) } }
+        return folder == nil ? originals.count : alive.count { home(of: $0) == folder }
     }
 
     func folder(_ id: String) -> NoteFolder? { folders.first { $0.id == id && !$0.gone } }
@@ -164,6 +166,11 @@ final class NotesStore {
     func add(_ note: Note) {
         notes[note.id] = note
         save(note.id)
+    }
+
+    func add(_ folder: NoteFolder) {
+        folders.append(folder)
+        save(folder)
     }
 
     /// Until every note is on the disk: an action of Shortcuts may be the only reason why the app runs.
@@ -413,6 +420,7 @@ final class NotesStore {
     }
 
     private func save(_ id: String, after wait: Duration = .zero) {
+        SpotlightIndex.changed()
         saving[id]?.cancel()
         saving[id] = Task {
             if wait > .zero { try? await Task.sleep(for: wait) }
@@ -421,6 +429,7 @@ final class NotesStore {
             guard let note = notes[id], let data = NoteFiles.encode(note) else { return }
             await disk.write(data, NoteFiles.name(of: note))
             if let account = note.account { NotesMail.shared.changed(account) } else { NotesCloud.shared.changed() }
+            if !note.isCopy { AccountCopy.notes.soon() }
         }
     }
 
@@ -435,6 +444,7 @@ final class NotesStore {
         notes[note.id] = note
         guard let data = NoteFiles.encode(note) else { return }
         Task { await disk.write(data, NoteFiles.name(of: note)) }
+        if !note.isCopy { AccountCopy.notes.soon() }
     }
 
     func take(_ folder: NoteFolder) {
@@ -496,6 +506,38 @@ final class NotesStore {
                 count += 1
             }
         }
+        if !files.isEmpty { NotePictures.arrived() }
+        NotesCloud.shared.changed()
+        return count
+    }
+
+    /// From a backup: what is missing here or was deleted since comes back, also on the other devices; a note that is still
+    /// here stays as it is. How many came back.
+    func bringBack(_ texts: [String: Data], files: [String: Data]) async -> Int {
+        await load()
+        for (name, data) in files where !name.contains("/") && !name.hasPrefix(".") && !FileManager.default.fileExists(atPath: disk.picture(name).path) { await disk.addPicture(data, name) }
+        for (name, data) in texts where name.hasPrefix("k-") {
+            guard let w = NoteFiles.decode(NoteKeyWrap.self, data), NotesLock.shared.wraps[w.id] == nil, !w.fileName.contains("/") else { continue }
+            NotesLock.shared.arrived(w)
+            await disk.write(data, w.fileName)
+        }
+        for (name, data) in texts where name.hasPrefix("f-") {
+            guard var f = NoteFiles.decode(NoteFolder.self, data), folders.first(where: { $0.id == f.id })?.gone ?? true else { continue }
+            f.changed = .now
+            take(f)
+        }
+        var count = 0
+        for (name, data) in texts where !name.hasPrefix("k-") && !name.hasPrefix("f-") {
+            guard var n = NoteFiles.decode(Note.self, data), n.account == nil, !n.gone, n.deleted == nil else { continue }
+            let here = notes[n.id]
+            if let here, !here.gone, here.deleted == nil { continue }
+            // It is the newest version there is: the news that it was deleted must not win over it.
+            if let here { n.marks = n.known.merging(here.known) { max($0, $1) } }
+            n.touch(by: DeviceSync.shared.mine)
+            take(n)
+            count += 1
+        }
+        if count > 0 { setOwn(true) }
         if !files.isEmpty { NotePictures.arrived() }
         NotesCloud.shared.changed()
         return count

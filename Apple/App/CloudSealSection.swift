@@ -23,7 +23,7 @@ struct CloudSealSection: View {
                 .accessibilityIdentifier("seal.spare")
             } else if seal.waiting {
                 Label("На этом устройстве ещё нет ключа", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
-                Button(action: pair) { Label("Получить ключ по QR-коду", systemImage: "qrcode.viewfinder") }
+                if Newer.system { Button(action: pair) { Label("Получить ключ по QR-коду", systemImage: "qrcode.viewfinder") } }
                 Button { entering = true } label: { Label("Ввести запасной ключ", systemImage: "key") }.accessibilityIdentifier("seal.enter")
                 Button(role: .destructive) { anew = true } label: { Label("Начать заново", systemImage: "arrow.counterclockwise") }.tint(.red)
             } else if seal.failed {
@@ -148,12 +148,13 @@ struct SealWaiting: ViewModifier {
                 if !waiting, seal.ready { UserDefaults.standard.removeObject(forKey: Self.key) }
             }
             .alert("iCloud теперь зашифрован", isPresented: $said) {
-                Button("Получить ключ по QR-коду") { asked(); pairing = true }
+                Button(Newer.system ? "Получить ключ по QR-коду" : "Ввести запасной ключ") { asked(); pairing = true }
                 Button("Позже", role: .cancel) { asked() }
             } message: {
                 Text("Этому устройству нужен ключ с вашего другого устройства. Без него заметки, календари и настройки не синхронизируются через iCloud.")
             }
-            .sheet(isPresented: $pairing) { PairSheet() }
+            // Before iOS 26 the devices do not speak to each other directly: the key is typed.
+            .sheet(isPresented: $pairing) { if Newer.system { PairSheet() } else { EnterKeySheet() } }
     }
 
     private func asked() { UserDefaults.standard.set(true, forKey: Self.key) }

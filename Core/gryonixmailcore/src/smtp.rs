@@ -34,6 +34,10 @@ pub async fn send(
     if recipients.is_empty() {
         return Err(MailError::NotFound { what: "recipient".to_string() });
     }
+    // An address with a line break in it would be a command of its own to the server.
+    if let Some(bad) = recipients.iter().chain([&account.email]).find(|a| a.contains(|c: char| c.is_control() || c == '<' || c == '>')) {
+        return Err(MailError::Protocol { message: format!("not an address: {}", bad.escape_debug()) });
+    }
 
     // A mailbox set to a particular kind of encryption, or to trust one
     // certificate, is served by our own client, which does exactly that. A

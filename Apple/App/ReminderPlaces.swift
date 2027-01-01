@@ -50,7 +50,9 @@ enum SavedPlace: String, CaseIterable, Identifiable {
         switch self {
         case .current:
             guard let at = await CurrentLocation.once() else { return nil }
-            return ReminderPlace(title: title, latitude: at.latitude, longitude: at.longitude, radius: 100, leaving: leaving)
+            // The banner says where it was, not "current location".
+            let address = (await MKMapItem.address(of: at) ?? "").split(whereSeparator: \.isNewline).joined(separator: ", ")
+            return ReminderPlace(title: address.isEmpty ? title : address, latitude: at.latitude, longitude: at.longitude, leaving: leaving)
         case .home, .work:
             let address = self.address
             guard !address.isEmpty else { return nil }
@@ -63,7 +65,7 @@ enum SavedPlace: String, CaseIterable, Identifiable {
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = address
             guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else { return nil }
-            let at = item.location.coordinate
+            let at = item.spot.coordinate
             d.set([at.latitude, at.longitude], forKey: addressKey + ".at")
             d.set(address, forKey: addressKey + ".for")
             return ReminderPlace(title: title, latitude: at.latitude, longitude: at.longitude, radius: radius, leaving: leaving)

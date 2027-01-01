@@ -40,6 +40,8 @@ final class InstantLink {
         case keys([CloudSeal.Key])
         /// Whether the one who says it has iCloud: what it has not, the others pass on to it.
         case cloudy(Bool)
+        /// What it is called and which system it runs now. An older version of the app does not know this one and leaves it.
+        case about(name: String, system: String)
     }
 
     /// What the QR code says: who shows it, the print of its key, and a secret for this one time.
@@ -101,6 +103,8 @@ final class InstantLink {
 
     /// The app is on screen (on the Mac: open), or a switch was touched.
     func look(active now: Bool? = nil) {
+        // Its keys withstand a quantum computer, and only iOS 26 has them. Nothing weaker is spoken instead: iCloud is left.
+        guard Newer.system else { return }
         if let now { active = now }
         let on = active && (pairing != nil || ICloudSync.active && !DeviceSync.shared.trusted.isEmpty)
         if on { start(); connect() } else { stop() }
@@ -199,7 +203,7 @@ final class InstantLink {
         pairing = Pairing(secret: secret)
         joined = nil
         look()
-        let t = Ticket(id: DeviceSync.shared.mine, name: String(DeviceSync.name.prefix(40)), print: Self.print(LinkKey.mine.publicKey.rawRepresentation), secret: secret)
+        let t = Ticket(id: DeviceSync.shared.mine, name: String(DeviceSync.name.prefix(40)), print: Self.print(LinkKey.shown), secret: secret)
         return Self.mark + ((try? JSONEncoder().encode(t)) ?? Data()).base64EncodedString()
     }
 
@@ -240,9 +244,11 @@ final class InstantLink {
     private struct Introduction: Codable { var key: Data; var name, system: String }
     private struct Proof: Codable { var wrapped: Data; var signature: Data; var secret: Data? }
 
+    @available(iOS 26.0, *)
     private static let suite = HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256
 
     private func meet(_ connection: NWConnection, calling: String?) async {
+        guard #available(iOS 26.0, *) else { return connection.cancel() }
         let link = QuickTransferTCPLink(connection: connection)
         do {
             try await link.start(timeout: 6)
@@ -252,7 +258,7 @@ final class InstantLink {
             let once = try XWingMLKEM768X25519.PrivateKey()
             let pairing = pairing
             let mine = try JSONEncoder().encode(Hello(id: DeviceSync.shared.mine, key: once.publicKey.rawRepresentation, nonce: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) },
-                                                      pair: pairing.map { _ in Introduction(key: LinkKey.mine.publicKey.rawRepresentation, name: DeviceSync.name, system: DeviceSync.system) }))
+                                                      pair: pairing.map { _ in Introduction(key: LinkKey.shown, name: DeviceSync.name, system: DeviceSync.system) }))
             try await link.send(mine)
             let theirs = try await link.receive()
             let hello = try JSONDecoder().decode(Hello.self, from: theirs)
@@ -375,6 +381,7 @@ final class InstantLink {
     /// What was changed while they were apart is made up for.
     private func greet(_ id: String, _ peer: Peer) async {
         tell(.cloudy(ICloudSync.cloud), peer)
+        tell(.about(name: DeviceSync.name, system: DeviceSync.system), peer)
         if DeviceSync.byCode(id), !CloudSeal.shared.keys.isEmpty { tell(.keys(CloudSeal.shared.keys), peer) }
         tell(.index(own: await OwnCloud.shared.index(), notes: NotesCloud.shared.index()), peer)
         if let data = ICloudSync.dated() { tell(.dated(data), peer) }
@@ -415,6 +422,7 @@ final class InstantLink {
         case .settings(let data): ICloudSync.came(data)
         case .dated(let data): ICloudSync.came(dated: data)
         case .cloudy(let on): peer.cloudy = on
+        case .about(let name, let system): DeviceSync.shared.told(id, name: String(name.prefix(60)), system: String(system.prefix(40)))
         case .keys(let keys): if DeviceSync.byCode(id) { CloudSeal.shared.came(keys) }
         case .index(let own, let notes):
             let a = OwnCloud.shared.wanted(own, of: id), b = NotesCloud.shared.wanted(notes)
@@ -437,6 +445,10 @@ final class InstantLink {
 /// This device's own key for signing, in its keychain; its public half stands in the device's line in iCloud.
 @MainActor
 enum LinkKey {
+    /// The public half; empty on a system without such keys, and then no device speaks to this one directly.
+    static var shown: Data { if #available(iOS 26.0, *) { mine.publicKey.rawRepresentation } else { Data() } }
+
+    @available(iOS 26.0, *)
     static let mine: MLDSA65.PrivateKey = {
         #if DEBUG
         if LinkTest.port != nil { return LinkTest.key(DeviceSync.shared.mine) }
@@ -462,6 +474,7 @@ enum LinkTest {
     static var port: NWEndpoint.Port? { UserDefaults.standard.integer(forKey: "gmLinkPort") > 0 ? NWEndpoint.Port(rawValue: UInt16(UserDefaults.standard.integer(forKey: "gmLinkPort"))) : nil }
     /// `-gmLinkShow YES` shows the code (printed), `-gmLinkTicket <text>` reads it: connected as by hand, without iCloud.
     static var shows: Bool { UserDefaults.standard.bool(forKey: "gmLinkShow") || UserDefaults.standard.bool(forKey: "gmLinkListen") || peer.map { DeviceSync.shared.mine > $0 } ?? false }
+    @available(iOS 26.0, *)
     static func key(_ name: String) -> MLDSA65.PrivateKey { try! MLDSA65.PrivateKey(seedRepresentation: Data(SHA256.hash(data: Data(name.utf8))), publicKey: nil) }
 
     static func here() -> [String] {

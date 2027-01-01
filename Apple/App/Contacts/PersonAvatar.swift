@@ -21,7 +21,8 @@ final class PersonPhotos {
         if asked.insert(id).inserted {
             Task {
                 let data = await Task.detached(priority: .userInitiated) {
-                    MailPeople.owns(id) ? MailPeople.shared.card(id)?.imageData.flatMap { PersonPhotos.small($0) } : try? CNContactStore().unifiedContact(withIdentifier: id, keysToFetch: [CNContactThumbnailImageDataKey as CNKeyDescriptor]).thumbnailImageData
+                    // Only with a leave given already: looking alone makes the system ask.
+                    MailPeople.owns(id) ? MailPeople.shared.card(id)?.imageData.flatMap { PersonPhotos.small($0) } : !PeopleStore.readsSystem ? nil : try? CNContactStore().unifiedContact(withIdentifier: id, keysToFetch: [CNContactThumbnailImageDataKey as CNKeyDescriptor]).thumbnailImageData
                 }.value
                 guard let data, let image = NoteImage(data: data) else { return }
                 cache.setObject(image, forKey: id as NSString)

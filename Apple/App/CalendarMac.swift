@@ -277,6 +277,7 @@ struct MacCalendarView: View {
             if level == .month || level == .year { levelRaw = Level.day.rawValue }
         }
         .task(id: model.pendingEventID) { await openPending() }
+        .onChange(of: KeptPlace.shared.left["calendar"]) { (state.popover, state.picked) = (nil, nil); state.go(to: .now) }
         .macKeys("calendar", [state.picked ?? "", state.pickedEvent?.id ?? ""]) {
             var a = MacKeys.Actions()
             if let e = state.pickedEvent, e.id == state.picked {
@@ -394,7 +395,7 @@ struct MacCalendarView: View {
                     .help(Text("Вперёд"))
                     .accessibilityLabel("Вперёд")
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.large)
         }
         .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)
@@ -798,9 +799,10 @@ private struct MacHours: View {
                 }
                 .onAppear {
                     hour = max(outer.size.height / Self.hoursShown, 24)
-                    let h = days.contains(where: Calendar.current.isDateInToday)
-                        ? max(0, Calendar.current.component(.hour, from: .now) - 2) : 7
-                    DispatchQueue.main.async { proxy.scrollTo("h\(h)", anchor: .top) }
+                    // Today with now in the middle, another day from the morning.
+                    let today = days.contains(where: Calendar.current.isDateInToday)
+                    let h = today ? Calendar.current.component(.hour, from: .now) : 7
+                    DispatchQueue.main.async { proxy.scrollTo("h\(h)", anchor: today ? .center : .top) }
                 }
                 .onChange(of: outer.size.height) { _, height in hour = max(height / Self.hoursShown, 24) }
             }
@@ -1024,47 +1026,23 @@ private struct MacHours: View {
 
     private struct Block: Identifiable {
         let event: CalEvent
-        let y: CGFloat
-        let height: CGFloat
-        let slot: Int
-        let slots: Int
+        let at: HourPlace
+        var y: CGFloat { at.y }
+        var height: CGFloat { at.height }
         var id: String { event.id }
     }
 
-    /// Where each timed event goes; events that overlap stand side by side.
+    /// Where each timed event goes, as on the iPhone (`HourPlace`).
     private func blocks(for day: Date) -> [Block] {
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: day)
         let dayEnd = cal.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
-        struct Item { let e: CalEvent; let s: Date; let f: Date }
-        let items = (model.days[day] ?? []).filter { !$0.allDay }.map { e -> Item in
+        let items = (model.days[day] ?? []).filter { !$0.allDay }.map { e -> (event: CalEvent, from: Date, to: Date) in
             let s = max(e.start, dayStart)
-            return Item(e: e, s: s, f: max(min(e.end, dayEnd), s.addingTimeInterval(20 * 60)))
-        }.sorted { $0.s < $1.s }
-        var out: [Block] = []
-        var group: [Item] = []
-        var groupEnd = Date.distantPast
-        func flush() {
-            guard !group.isEmpty else { return }
-            var ends: [Date] = []
-            var placed: [(Item, Int)] = []
-            for item in group {
-                if let c = ends.firstIndex(where: { $0 <= item.s }) { ends[c] = item.f; placed.append((item, c)) }
-                else { ends.append(item.f); placed.append((item, ends.count - 1)) }
-            }
-            for (item, c) in placed {
-                out.append(Block(event: item.e, y: item.s.timeIntervalSince(dayStart) / 3600 * hour,
-                                 height: max(item.f.timeIntervalSince(item.s) / 3600 * hour, 20), slot: c, slots: ends.count))
-            }
-            group = []
-        }
-        for item in items {
-            if item.s >= groupEnd { flush() }
-            group.append(item)
-            groupEnd = max(groupEnd, item.f)
-        }
-        flush()
-        return out
+            return (e, s, max(min(e.end, dayEnd), s.addingTimeInterval(20 * 60)))
+        }.sorted { $0.from != $1.from ? $0.from < $1.from : $0.to > $1.to }
+        let places = HourPlace.places(items.map { ($0.from, $0.to) }, since: dayStart, hour: CGFloat(hour), lowest: 20)
+        return zip(items, places).map { Block(event: $0.event, at: $1) }
     }
 
     /// An event as the system calendar draws it: a tint of its calendar's colour
@@ -1072,11 +1050,12 @@ private struct MacHours: View {
     /// Picked, it is filled with the colour and its words turn white. Past events
     /// are paler (`pageOpacity`).
     private func block(_ b: Block, x: CGFloat, width: CGFloat) -> some View {
-        let w = width / CGFloat(b.slots)
+        let (left, w) = b.at.span(in: width)
         let e = b.event
         let picked = state.picked == e.id
         let ink = picked ? Color.white : e.ink(dark: scheme == .dark)
-        let short = b.height < 34
+        // Its words stay above what lies over it.
+        let free = min(b.height, b.at.clear), short = free < 34
         // The room the words have: the block less the bar with its margins, the padding and a symbol.
         let lineWidth = w - 2 - 11 - 5 - 16
         let repeats = e.remote?.hasRepeat == true
@@ -1103,7 +1082,7 @@ private struct MacHours: View {
                     // As the system calendar: the title, then the place by a pin, then the time by a
                     // clock, each line only while there is room for it.
                     let line: CGFloat = 17
-                    let rows = Int((b.height - 6) / line)
+                    let rows = Int((free - 6) / line)
                     let place = !e.location.isEmpty && rows >= 3
                     let titleRows = max(1, rows - (place ? 3 : 1))
                     Text(e.title.isEmpty ? String(localized: "Без названия") : e.title)
@@ -1122,7 +1101,12 @@ private struct MacHours: View {
                     }
                     if rows >= 2 {
                         Label {
-                            Text("\(e.start.formatted(.dateTime.hour().minute()))–\(e.end.formatted(.dateTime.hour().minute()))").lineLimit(1)
+                            // Too narrow for both: when it begins, never "10:00–…".
+                            ViewThatFits(in: .horizontal) {
+                                Text("\(e.start.formatted(.dateTime.hour().minute()))–\(e.end.formatted(.dateTime.hour().minute()))")
+                                Text(e.start, format: .dateTime.hour().minute())
+                            }
+                            .lineLimit(1)
                         } icon: { Image(systemName: "clock") }
                             .labelStyle(MacEventLineStyle())
                     }
@@ -1138,9 +1122,11 @@ private struct MacHours: View {
         .background(picked ? e.color : e.fill(dark: scheme == .dark).opacity(e.fillOpacity), in: RoundedRectangle(cornerRadius: 5))
         .overlay { EventReplyMarks(event: e, shape: RoundedRectangle(cornerRadius: 5), picked: picked) }
         .clipShape(RoundedRectangle(cornerRadius: 5))
+        // Over an earlier event, perhaps of the same colour: a thin edge of the page's colour parts the two.
+        .background { if b.at.over { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)).padding(-1) } }
         .opacity(picked ? e.replyOpacity : e.pageOpacity)
         .macEventClicks(e, in: "hours-\(Int(x))")
-        .offset(x: x + w * CGFloat(b.slot) + 1, y: b.y + 1)
+        .offset(x: x + left + 1, y: b.y + 1)
     }
 
     /// Now: the time in red in the gutter, a red line with a dot over today, a

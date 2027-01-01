@@ -5,6 +5,8 @@
 	<key>PreferenceSpecifiers</key>
 	<array>
 		<dict>
+			<key>FooterText</key>
+			<string>Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются.</string>
 			<key>Title</key>
 			<string>Письма</string>
 			<key>Type</key>
@@ -29,6 +31,26 @@
 			<string>Спрашивать перед удалением</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>keep</string>
+			<key>Key</key>
+			<string>usedCodes</string>
+			<key>Title</key>
+			<string>Использованные коды и ссылки</string>
+			<key>Titles</key>
+			<array>
+				<string>Оставлять во входящих</string>
+				<string>Перемещать в корзину</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>keep</string>
+				<string>trash</string>
+			</array>
 		</dict>
 		<dict>
 			<key>DefaultValue</key>

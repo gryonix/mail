@@ -30,7 +30,7 @@
 "Переводить на" = "Prevodi na";
 "Как в системе" = "Kao u sustavu";
 "Переводить автоматически" = "Prevodi automatski";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Prijevod radi Appleov model na uređaju: e-pošta se nigdje ne šalje. Automatski se poruka prevodi samo na jezik različit od ovdje odabranog.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automatski se poruka prevodi samo na jezik različit od ovdje odabranog.";
 "1 строка" = "1 redak";
 "10 секунд" = "10 sekundi";
 "2 строки" = "2 retka";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Podsjeti me na čestitku";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "U 17:00 na rođendan, ako još niste čestitali. Iz obavijesti možete nazvati ili napisati.";
 "Дни рождения" = "Rođendani";
+"Приложение карт" = "Aplikacija za karte";
+"Место в списке и письме" = "Mjesto na popisu i u poruci";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Popis i duga poruka otvaraju se ondje gdje ste stali, i nakon zatvaranja aplikacije. Popis ostavljen prije više od sat vremena otvara se na vrhu. Kad je isključeno, sve se uvijek otvara na vrhu.";
+"Возвращаться к месту, где остановились" = "Vrati me gdje sam stao";
+"Категории в стиле Liquid Glass" = "Kategorije u stilu Liquid Glass";
+"Использованные коды и ссылки" = "Iskorišteni kodovi i poveznice";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Kad je kôd iz e-maila kopiran ili poveznica za prijavu otvorena, e-mail odlazi u smeće čim ga zatvorite. E-mailovi sa zastavicom ostaju.";
+"Размытый фон шапки" = "Zamućeno zaglavlje";
+"Показывать категории" = "Prikaži kategorije";

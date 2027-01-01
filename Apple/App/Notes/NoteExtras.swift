@@ -77,8 +77,8 @@ struct NoteLinkPage: View {
             .navigationTitle(writer.tools.link == nil ? "Добавить ссылку" : "Изменить ссылку")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm, action: add).disabled(address == nil) }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton(action: add).disabled(address == nil) }
             }
         }
         .tint(.notes)
@@ -157,7 +157,7 @@ struct NoteAttachments: View {
             .quickLookPreview($shown)
             .navigationTitle("Вложения")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.tint(.primary) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() }.tint(.primary) } }
         }
         .tint(.notes)
         #if os(macOS)
@@ -190,7 +190,7 @@ struct NoteAttachments: View {
     }
 
     @ViewBuilder private func site(_ i: Item) -> some View {
-        ForEach(i.line.runs.compactMap(\.link).filter { $0.hasPrefix("http") }, id: \.self) { l in
+        ForEach(i.line.runs.compactMap(\.link).filter { $0.hasPrefix("http://") || $0.hasPrefix("https://") }, id: \.self) { l in
             Button { if let url = URL(string: l) { openURL(url) } } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "safari").font(.title3).foregroundStyle(Color.notes).frame(width: 34)
@@ -294,16 +294,16 @@ struct NoteRecordPage: View {
                         .font(.system(size: recorder.runs ? 26 : 44)).foregroundStyle(.red).contentTransition(.symbolEffect(.replace))
                         .frame(width: 72, height: 72).contentShape(.circle)
                 }
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                .buttonStyle(.plain).frosted(.regular.interactive(), in: .circle)
                 .accessibilityLabel(recorder.runs && !recorder.paused ? "Приостановить" : "Записать")
             }
             .padding(24)
             .navigationTitle("Записать аудио")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { recorder.stop(); dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { recorder.stop(); dismiss() }.tint(.primary) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { let s = recorder.seconds; recorder.stop(); done(recorder.url, s, name); dismiss() }.disabled(recorder.seconds < 0.3)
+                    ConfirmButton { let s = recorder.seconds; recorder.stop(); done(recorder.url, s, name); dismiss() }.disabled(recorder.seconds < 0.3)
                 }
             }
         }
@@ -326,18 +326,29 @@ enum NoteTranscript {
         guard let url = NoteFileAccess.url(model.line), let file = try? AVAudioFile(forReading: url) else { return }
         let (own, _) = await Dictation.languages()
         guard let locale = own.first else { return model.ask(.say(String(localized: "Для этого языка расшифровки нет."))) }
-        let reader = DictationTranscriber(locale: locale, preset: .longDictation)
         do {
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [reader]) { try await request.downloadAndInstall() }
-            let work = SpeechAnalyzer(modules: [reader])
-            let words = Task { var all = ""; for try await r in reader.results where r.isFinal { all += String(r.text.characters) }; return all }
-            if let last = try await work.analyzeSequence(from: file) { try await work.finalizeAndFinish(through: last) } else { await work.cancelAndFinishNow() }
-            let text = try await words.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = try await words(of: file, url, locale).trimmingCharacters(in: .whitespacesAndNewlines)
             if text.isEmpty { model.ask(.say(String(localized: "В этой записи нет слов."))) } else { say(model, text) }
         } catch {
             DebugLog.write("notes: no transcript: \(error)")
             model.ask(.say(String(localized: "Расшифровать запись не удалось.")))
         }
+    }
+
+    private static func words(of file: AVAudioFile, _ url: URL, _ locale: Locale) async throws -> String {
+        guard #available(iOS 26.0, *) else {
+            #if os(iOS)
+            return try await OldEar.read(url, locale)
+            #else
+            throw CocoaError(.featureUnsupported)
+            #endif
+        }
+        let reader = DictationTranscriber(locale: locale, preset: .longDictation)
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [reader]) { try await request.downloadAndInstall() }
+        let work = SpeechAnalyzer(modules: [reader])
+        let words = Task { var all = ""; for try await r in reader.results where r.isFinal { all += String(r.text.characters) }; return all }
+        if let last = try await work.analyzeSequence(from: file) { try await work.finalizeAndFinish(through: last) } else { await work.cancelAndFinishNow() }
+        return try await words.value
     }
 
     private static func say(_ model: NoteBlockModel, _ text: String) {

@@ -30,7 +30,7 @@
 "Переводить на" = "Překládat do";
 "Как в системе" = "Jako v systému";
 "Переводить автоматически" = "Překládat automaticky";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Překlad provádí model Apple v zařízení: dopisy se nikam neodesílají. Automaticky se dopis přeloží jen do jiného jazyka, než je zde zvolen.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaticky se dopis přeloží jen do jiného jazyka, než je zde zvolen.";
 "1 строка" = "1 řádek";
 "10 секунд" = "10 sekund";
 "2 строки" = "2 řádky";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Připomenout popřání";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "V 17:00 v den narozenin, pokud jste ještě nepopřáli. Z oznámení můžete zavolat nebo napsat.";
 "Дни рождения" = "Narozeniny";
+"Приложение карт" = "Aplikace map";
+"Место в списке и письме" = "Místo v seznamu a e-mailu";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Seznam i dlouhý e-mail se otevřou tam, kde jste skončili, i po zavření aplikace. Seznam opuštěný před více než hodinou se otevře nahoře. Když je volba vypnutá, vše se vždy otevře nahoře.";
+"Возвращаться к месту, где остановились" = "Vracet se tam, kde jsem skončil";
+"Категории в стиле Liquid Glass" = "Kategorie ve stylu Liquid Glass";
+"Использованные коды и ссылки" = "Použité kódy a odkazy";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Jakmile je kód z e-mailu zkopírován nebo přihlašovací odkaz otevřen, e-mail se po zavření přesune do koše. E-maily s praporkem zůstávají.";
+"Размытый фон шапки" = "Rozostřené záhlaví";
+"Показывать категории" = "Zobrazit kategorie";

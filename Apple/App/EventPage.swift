@@ -141,7 +141,7 @@ enum EventText {
     }
 
     /// The notes with what can be tapped: links and numbers in red, addresses underlined, as the system calendar has them.
-    static func marked(_ text: String) -> AttributedString {
+    @MainActor static func marked(_ text: String) -> AttributedString {
         let out = NSMutableAttributedString(string: text)
         let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber, .address]
         guard let find = try? NSDataDetector(types: types.rawValue) else { return AttributedString(text) }
@@ -155,13 +155,12 @@ enum EventText {
                 result[from..<to].link = m.phoneNumber.flatMap(phoneURL)
                 result[from..<to].foregroundColor = .red
             case .address:
-                var parts = URLComponents(string: "https://maps.apple.com/")
-                parts?.queryItems = [URLQueryItem(name: "q", value: String(text[r]).replacingOccurrences(of: "\n", with: ", "))]
-                result[from..<to].link = parts?.url
+                result[from..<to].link = MapsApp.current.url(String(text[r]))
                 result[from..<to].foregroundColor = .primary
                 result[from..<to].underlineStyle = .single
             default:
-                result[from..<to].link = m.url
+                guard let url = m.url, SafeLink.allowed(url) else { continue }
+                result[from..<to].link = url
                 result[from..<to].foregroundColor = .red
             }
         }
@@ -266,7 +265,7 @@ struct EventLocationCard: View {
                 found = [street, city, mark.administrativeArea ?? "", mark.country ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
             }
             venue = await PlaceMaps.venue(for: location, near: coordinate)
-            if let venue { coordinate = venue.location.coordinate }
+            if let venue { coordinate = venue.spot.coordinate }
         }
     }
 }

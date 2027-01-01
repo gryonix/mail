@@ -6,6 +6,7 @@ import SwiftUI
 /// Any of them can be opened and folded. No letter repeats the ones it answers.
 struct MessageDetail: View {
     @Environment(MailStore.self) private var store
+    @Environment(\.growWindow) private var growWindow
     @AppStorage("collapseReadInThreads") private var collapseRead = true
     @AppStorage("threadNewestFirst") private var newestFirst = true
     let message: MessageHeader
@@ -59,6 +60,7 @@ struct MessageDetail: View {
                 }
             }
             .onScrollPhaseChange { _, phase in if phase == .interacting { touched = true } }
+            .modifier(KeepsLetterPlace(letter: message.key, top: letters.first?.key, touched: $touched))
             .task(id: "\(message.key)|\(store.cacheTick)") { await read(reader) }
         }
         #if os(iOS)
@@ -115,7 +117,8 @@ struct MessageDetail: View {
             // Each whole letter is a web page of its own: not dozens at once.
             if !collapseRead { open.formUnion(found.prefix(10).map(\.key)) }
             letters = found
-            await bringIntoView(found, reader)
+            // Where it was read to comes before where the letter stands on the page.
+            if MailPlaces.letter(message.key)?.top != found.first?.key { await bringIntoView(found, reader) }
         } else if letters != found {
             // The one that was on top stays open when a newer one comes above it.
             open.formUnion(found.filter { !$0.seen && !known.contains($0.key) }.map(\.key) + letters.prefix(1).map(\.key))
@@ -355,6 +358,8 @@ struct MessageDetail: View {
             Button(role: .destructive) { delete() } label: {
                 Label("Удалить", systemImage: "trash")
             }
+            // Without glass the four stand spread over the bar, as in Mail of iOS 18.
+            if !Newer.system { Spacer() }
             Menu {
                 Button { archive() } label: {
                     Label("В архив", systemImage: "archivebox")
@@ -390,14 +395,17 @@ struct MessageDetail: View {
             } label: {
                 Label("Переместить", systemImage: "folder")
             }
+            if !Newer.system { Spacer() }
+        }
+        ToolbarItem(placement: .bottomBar) {
             Menu {
-                Button { Task { await store.compose(.reply, to: target) } } label: {
+                Button { Grow.touch("compose.reply"); Task { await store.compose(.reply, to: target) } } label: {
                     Label("Ответить", systemImage: "arrowshape.turn.up.left")
                 }
-                Button { Task { await store.compose(.replyAll, to: target) } } label: {
+                Button { Grow.touch("compose.reply"); Task { await store.compose(.replyAll, to: target) } } label: {
                     Label("Ответить всем", systemImage: "arrowshape.turn.up.left.2")
                 }
-                Button { Task { await store.compose(.forward, to: target) } } label: {
+                Button { Grow.touch("compose.reply"); Task { await store.compose(.forward, to: target) } } label: {
                     Label("Переслать", systemImage: "arrowshape.turn.up.right")
                 }
                 Divider()
@@ -405,14 +413,18 @@ struct MessageDetail: View {
             } label: {
                 Label("Ответить", systemImage: "arrowshape.turn.up.left")
             } primaryAction: {
+                Grow.touch("compose.reply")
                 Task { await store.compose(.reply, to: target) }
             }
         }
+        .growsButton("compose.reply", growWindow)
+        if !Newer.system { ToolbarItem(placement: .bottomBar) { Spacer() } }
         ToolbarItem(placement: .bottomBar) {
-            Button { store.compose() } label: {
+            Button { Grow.touch("compose.letter"); store.compose() } label: {
                 Label("Новое письмо", systemImage: "square.and.pencil")
             }
         }
+        .growsButton("compose.letter", growWindow)
     }
     #endif
 }

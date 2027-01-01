@@ -93,7 +93,7 @@ struct ReminderShareSheet: View {
                 .inlineNavigationTitle()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) { dismiss() }.accessibilityLabel("Готово")
+                        ConfirmButton { dismiss() }.accessibilityLabel("Готово")
                     }
                 }
         }
@@ -145,7 +145,7 @@ struct AppleChoicePage: View {
             .navigationTitle(kind == .lists ? "Списки Apple" : "Календари Apple")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(role: .confirm) { dismiss() }.accessibilityLabel("Готово") }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() }.accessibilityLabel("Готово") }
             }
         }
         #if os(macOS)

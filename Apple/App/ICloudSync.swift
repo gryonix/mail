@@ -140,7 +140,7 @@ enum ICloudSync {
     /// Every key of the settings' pages, read from the bundle itself, and the app's own few.
     private static let keys: [String] = {
         var out: Set<String> = ["summaryLanguage", ReplyExample.key, ReplyExample.ownKey, TranslateTarget.favouritesKey, Glossary.key, TranslationMemory.key, VIP.key,
-                                "remindersSorts", Snoozed.key, Awaited.key, NeedsAnswer.key, Upcoming.hiddenKey, LetterTemplates.key, NotesLock.restKey, MyPlaces.key, Birthdays.key, MyCard.ownKey,
+                                "remindersSorts", "notesBar", Snoozed.key, Awaited.key, NeedsAnswer.key, Upcoming.hiddenKey, LetterTemplates.key, NotesLock.restKey, MyPlaces.key, Birthdays.key, MyCard.ownKey,
                                 "placeHomeAddress", "placeWorkAddress", "placeHomeAddress.at", "placeHomeAddress.for", "placeHomeAddress.radius",
                                 "placeWorkAddress.at", "placeWorkAddress.for", "placeWorkAddress.radius"]
         guard let dir = Bundle.main.url(forResource: "SettingsPages", withExtension: "bundle"),

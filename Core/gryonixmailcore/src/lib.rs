@@ -37,6 +37,7 @@ mod imap;
 mod jmap;
 mod mime;
 mod model;
+pub mod netpolicy;
 mod notes;
 mod ntlm;
 mod pool;
@@ -58,7 +59,7 @@ mod thread;
 mod tls;
 #[cfg(test)]
 mod tls_tests;
-pub use calendar::{ReminderInput, ReminderRecord, calendar_is_conflict, CalendarEventInput, CalendarEventRecord, CalendarScope, CalendarSource};
+pub use calendar::{CopyMark, CopyRefused, CopyStep, ReminderInput, ReminderRecord, calendar_is_conflict, CalendarEventInput, CalendarEventRecord, CalendarScope, CalendarSource};
 pub use tls::{CertificateInfo, CertificateService};
 
 pub use autoconfig::{discover_settings, suggest_account, suggest_ews_account, suggest_graph_account, suggest_jmap_account, suggest_settings, Suggestion};
@@ -701,6 +702,12 @@ impl MailEngine {
             });
         }
         Ok(out)
+    }
+
+    /// Everybody who sends newsletters to this mailbox, those who write most first. Read from what is on this
+    /// device; no server is asked.
+    pub fn newsletters(&self, account_id: String, since: i64) -> Result<Vec<mime::Newsletter>, MailError> {
+        mime::newsletters(&self.store, &account_id, since)
     }
 
     /// Whether the message came from a mailing list and how to leave it. Uses the
@@ -2070,5 +2077,43 @@ impl MailEngine {
         preview: &str,
     ) -> Result<(), MailError> {
         self.store.lock().unwrap().put_body(account_id, mailbox, body, preview, b"")
+    }
+}
+
+/// What a stranger's bytes go through before a person sees them, for `tests/hostile.rs`.
+#[doc(hidden)]
+pub mod hostile {
+    pub fn read_letter(raw: &[u8]) {
+        let body = crate::mime::parse_body(1, raw);
+        let _ = crate::mime::unsubscribe_info(raw);
+        let _ = crate::mime::preview_of(&body);
+        let _ = crate::mime::plain_text(&body, 300);
+        if let Some(html) = body.html {
+            let _ = crate::mime::html_to_text(&html);
+            let _ = crate::quote::html_without_quote("Re: x".into(), html);
+        }
+        if let Some(text) = body.text {
+            let _ = crate::quote::text_without_quote("Re: x".into(), text);
+        }
+        let _ = crate::notes::parse("x", raw);
+        let _ = crate::sender_check::check("Anna \u{130} PayPal", "a@x.test", raw);
+    }
+
+    pub fn read_calendar(raw: &[u8]) {
+        let text = String::from_utf8_lossy(raw);
+        let events = crate::ical::parse_events(&text);
+        let day = 1_798_000_000;
+        let _ = crate::ical::expand(&events, day - 40 * 86_400, day + 400 * 86_400);
+        let _ = crate::ical::bounds(&events);
+        for e in &events {
+            if let Some(r) = &e.rrule {
+                let _ = crate::ical::rule_summary(r);
+            }
+        }
+        let _ = crate::ical::set_partstat(&text, &["b@x.test".into()], "ACCEPTED");
+        let _ = crate::ical::itip_reply(&text, "b@x.test", "ACCEPTED", "x");
+        let _ = crate::ical::stored_invitation(&text, true);
+        let _ = crate::ical::exclude_occurrence(&text, day);
+        let _ = crate::ical::attachment_body(&text, "a.txt");
     }
 }

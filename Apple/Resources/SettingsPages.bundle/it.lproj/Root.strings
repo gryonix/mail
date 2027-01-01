@@ -30,7 +30,7 @@
 "Переводить на" = "Traduci in";
 "Как в системе" = "Come il sistema";
 "Переводить автоматически" = "Traduci automaticamente";
-"Перевод делает модель Apple на устройстве: письма никуда не отправляются. Автоматически письмо переводится только на другом языке, чем выбран здесь." = "La traduzione è eseguita dal modello Apple sul dispositivo: le email non vengono inviate da nessuna parte. Automaticamente un'email viene tradotta solo in una lingua diversa da quella selezionata qui.";
+"Автоматически письмо переводится только на другом языке, чем выбран здесь." = "Automaticamente un'email viene tradotta solo in una lingua diversa da quella selezionata qui.";
 "1 строка" = "1 riga";
 "10 секунд" = "10 secondi";
 "2 строки" = "2 righe";
@@ -224,3 +224,12 @@
 "Напомнить поздравить" = "Ricordami di fare gli auguri";
 "В 17:00 в день рождения, если вы ещё не поздравили. Из уведомления можно позвонить или написать." = "Alle 17:00 del giorno del compleanno, se non hai ancora fatto gli auguri. Dalla notifica puoi chiamare o scrivere.";
 "Дни рождения" = "Compleanni";
+"Приложение карт" = "App mappe";
+"Место в списке и письме" = "Posizione in elenchi ed email";
+"Список и длинное письмо открываются там, где вы остановились, и после закрытия приложения. Список, оставленный больше часа назад, открывается сверху. Если выключить, всё всегда открывается сверху." = "Un elenco e un’email lunga si aprono dove ti eri fermato, anche dopo la chiusura dell’app. Un elenco lasciato più di un’ora fa si apre dall’inizio. Se disattivi l’opzione, tutto si apre sempre dall’inizio.";
+"Возвращаться к месту, где остановились" = "Torna dove mi ero fermato";
+"Категории в стиле Liquid Glass" = "Categorie in Liquid Glass";
+"Использованные коды и ссылки" = "Codici e link usati";
+"Когда код из письма скопирован или ссылка для входа открыта, письмо уходит в корзину, как только вы его закроете. Письма с флажком остаются." = "Quando il codice di un’e-mail è stato copiato o il suo link di accesso aperto, l’e-mail va nel cestino appena la chiudi. Le e-mail contrassegnate restano.";
+"Размытый фон шапки" = "Intestazione sfocata";
+"Показывать категории" = "Mostra categorie";

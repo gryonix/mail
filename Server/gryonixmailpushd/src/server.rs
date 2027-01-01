@@ -1,13 +1,12 @@
 //! The HTTP side: publish the key, accept sealed registrations, remove them.
 
-use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use gryonixmailcore::sealed;
+use gryonixmailcore::{netpolicy, sealed};
 use rand::RngCore;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -63,17 +62,9 @@ struct RegisterBody {
     sealed: String,
 }
 
-fn blocked(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_broadcast(),
-        IpAddr::V6(v) => {
-            v.is_loopback() || v.is_unspecified() || (v.segments()[0] & 0xfe00) == 0xfc00 || (v.segments()[0] & 0xffc0) == 0xfe80
-        }
-    }
-}
-
 /// The relay logs in to whatever host a client names, so a client must not be
-/// able to point it at the relay's own network.
+/// able to point it at the relay's own network. This is the plain answer at the door; what holds
+/// for every connection after it is `netpolicy::only_public`.
 async fn host_allowed(host: &str, port: u16, allow_private: bool) -> bool {
     if allow_private {
         return true;
@@ -81,7 +72,7 @@ async fn host_allowed(host: &str, port: u16, allow_private: bool) -> bool {
     match tokio::net::lookup_host((host, port)).await {
         Ok(addrs) => {
             let addrs: Vec<_> = addrs.collect();
-            !addrs.is_empty() && addrs.iter().all(|a| !blocked(a.ip()))
+            !addrs.is_empty() && addrs.iter().all(|a| !netpolicy::is_private(a.ip()))
         }
         Err(_) => false,
     }

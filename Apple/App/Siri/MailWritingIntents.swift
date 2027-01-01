@@ -11,7 +11,8 @@ private func spoken(_ list: [String]) -> String { list.joined(separator: ", ") }
 struct ComposeMailIntent: AppIntent {
     static let title: LocalizedStringResource = "Новое письмо"
     static let description = IntentDescription("Открывает окно нового письма, уже заполненное тем, что вы назвали. Получателя можно назвать по имени из контактов. Письмо не уходит, пока вы не нажмёте отправить.", categoryName: "Письма")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @Parameter(title: "Кому") var to: [IntentPerson]
     @Parameter(title: "Адреса") var addresses: [String]
@@ -111,7 +112,7 @@ struct ReplyMailIntent: AppIntent {
     @Parameter(title: "Отправить сразу") var sendNow: Bool?
 
     // Opens the app only when a window is wanted.
-    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -123,13 +124,14 @@ struct ReplyMailIntent: AppIntent {
         if !bcc.isEmpty { draft.bcc = IntentSupport.addresses(of: bcc) }
         if let subject, !subject.isEmpty { draft.subject = subject }
         if let body, !body.isEmpty { draft.bodyText = body + (draft.bodyText.isEmpty ? "" : "\n\n" + draft.bodyText) }
+        draft.attachments += attachments.map(SiriTalk.attachment)
         if sendNow == true {
             let config = try IntentSupport.account(header.accountId, in: store)
             try await requestConfirmation(dialog: "\(String(localized: "Ответить \(spoken(draft.to)): «\(body ?? "")»?"))")
             try await store.engine.send(accountId: header.accountId, message: Smime.sealed(IntentSupport.prepared(draft, account: config), account: header.accountId, engine: store.engine))
             return .result(dialog: "\(String(localized: "Ответ отправлен."))")
         }
-        try await continueInForeground()
+        if #available(iOS 26.0, *) { try await continueInForeground() } else { throw needsToContinueInForegroundError() }
         store.composeAccountID = header.accountId
         store.composing = ComposeRequest(message: draft, original: header)
         return .result(dialog: "\(String(localized: "Ответ готов."))")
@@ -152,7 +154,7 @@ struct ForwardMailIntent: AppIntent {
 
     @Parameter(title: "Отправить сразу") var sendNow: Bool?
 
-    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -164,6 +166,7 @@ struct ForwardMailIntent: AppIntent {
         draft.bcc = IntentSupport.addresses(of: bcc)
         if let subject, !subject.isEmpty { draft.subject = subject }
         if let body, !body.isEmpty { draft.bodyText = body + (draft.bodyText.isEmpty ? "" : "\n\n" + draft.bodyText) }
+        draft.attachments += attachments.map(SiriTalk.attachment)
         if sendNow == true {
             guard !draft.to.isEmpty else { throw SiriError(String(localized: "Нужен адрес, куда переслать.")) }
             let config = try IntentSupport.account(header.accountId, in: store)
@@ -171,9 +174,15 @@ struct ForwardMailIntent: AppIntent {
             try await store.engine.send(accountId: header.accountId, message: Smime.sealed(IntentSupport.prepared(draft, account: config), account: header.accountId, engine: store.engine))
             return .result(dialog: "\(String(localized: "Письмо переслано."))")
         }
-        try await continueInForeground()
+        if #available(iOS 26.0, *) { try await continueInForeground() } else { throw needsToContinueInForegroundError() }
         store.composeAccountID = header.accountId
         store.composing = ComposeRequest(message: draft, original: header)
         return .result(dialog: "\(String(localized: "Пересылка готова."))")
     }
 }
+
+#if os(iOS)
+// Before iOS 26 this is how an intent brings the app to the front halfway.
+extension ReplyMailIntent: ForegroundContinuableIntent {}
+extension ForwardMailIntent: ForegroundContinuableIntent {}
+#endif

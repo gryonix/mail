@@ -471,6 +471,15 @@ struct EventEditorView: View {
                         EditorCard {
                             Button("Удалить событие", role: .destructive) { confirmDelete = true }
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
+                                .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                                    if draft.isRepeating {
+                                        Button("Только это событие", role: .destructive) { remove(futures: false) }
+                                        Button("Это и все будущие", role: .destructive) { remove(futures: true) }
+                                    } else {
+                                        Button("Удалить", role: .destructive) { remove(futures: false) }
+                                    }
+                                    Button("Отмена", role: .cancel) {}
+                                }
                         }
                         .padding(.top, 10)
                     }
@@ -494,7 +503,7 @@ struct EventEditorView: View {
                     if kind != nil && KindPicker.compactBar {
                         // With the Event | Reminder switch in the middle, the bar has room only for the
                         // round glyph buttons, as in Calendar.
-                        Button(role: .close) { dismiss(); done() }.accessibilityLabel("Отмена")
+                        CloseButton { dismiss(); done() }.accessibilityLabel("Отмена")
                     } else {
                         Button { dismiss(); done() } label: { Text("Отмена") }
                             .accessibilityLabel("Отмена")
@@ -504,14 +513,21 @@ struct EventEditorView: View {
                     ToolbarItem(placement: .principal) { KindPicker(kind: kind) }
                 }
                 ToolbarItem(placement: .confirmationAction) {
+                    Group {
                     if kind != nil && KindPicker.compactBar {
-                        Button(role: .confirm) { save() }
+                        ConfirmButton { save() }
                             .disabled(!canSave || working)
                             .accessibilityLabel("Сохранить")
                     } else {
                         Button { save() } label: { Text("Готово").fontWeight(.semibold) }
                             .disabled(!canSave || working)
                             .accessibilityLabel("Сохранить")
+                    }
+                    }
+                    .confirmationDialog("Повторяющееся событие", isPresented: $askSpan, titleVisibility: .visible) {
+                        Button("Только это событие") { commit(futures: false) }
+                        Button("Это и все будущие") { commit(futures: true) }
+                        Button("Отмена", role: .cancel) {}
                     }
                 }
             }
@@ -520,20 +536,6 @@ struct EventEditorView: View {
                 draft.end = new.addingTimeInterval(max(draft.end.timeIntervalSince(old), 0))
             }
             .onAppear { if isNew { titleFocused = true } }
-            .confirmationDialog("Повторяющееся событие", isPresented: $askSpan, titleVisibility: .visible) {
-                Button("Только это событие") { commit(futures: false) }
-                Button("Это и все будущие") { commit(futures: true) }
-                Button("Отмена", role: .cancel) {}
-            }
-            .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                if draft.isRepeating {
-                    Button("Только это событие", role: .destructive) { remove(futures: false) }
-                    Button("Это и все будущие", role: .destructive) { remove(futures: true) }
-                } else {
-                    Button("Удалить", role: .destructive) { remove(futures: false) }
-                }
-                Button("Отмена", role: .cancel) {}
-            }
             .alert("Не получилось сохранить", isPresented: $failed) {
                 Button("Понятно", role: .cancel) {}
             } message: {
@@ -980,7 +982,7 @@ struct EventDetailView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { done() }
+                    CloseButton { done() }
                 }
                 if scrolledPast {
                     ToolbarItem(placement: .principal) {
@@ -1061,15 +1063,6 @@ struct EventDetailView: View {
                 people: (e.attendees ?? []).filter { $0.url != e.organizer?.url }.map { person($0, status: statusName($0.participantStatus)) },
                 me: Set((e.attendees ?? []).filter(\.isCurrentUser).map { address($0) }))
         }
-        .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            if e.hasRecurrenceRules {
-                Button("Только это событие", role: .destructive) { remove(e, futures: false) }
-                Button("Это и все будущие", role: .destructive) { remove(e, futures: true) }
-            } else {
-                Button("Удалить", role: .destructive) { remove(e, futures: false) }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
     }
 
     /// Puts the event on another calendar at once, from its page.
@@ -1137,6 +1130,22 @@ struct EventDetailView: View {
         #endif
     }
 
+    /// The question stands at the button that asked it.
+    @ViewBuilder var deleteChoices: some View {
+        let repeats = event.remote.map(\.hasRepeat) ?? (real?.hasRecurrenceRules == true)
+        if repeats {
+            Button("Только это событие", role: .destructive) { removeAsked(futures: false) }
+            Button("Это и все будущие", role: .destructive) { removeAsked(futures: true) }
+        } else {
+            Button("Удалить", role: .destructive) { removeAsked(futures: false) }
+        }
+        Button("Отмена", role: .cancel) {}
+    }
+
+    private func removeAsked(futures: Bool) {
+        if event.remote != nil { removeRemote(futures: futures) } else if let real { remove(real, futures: futures) }
+    }
+
     /// The page of an event that lives on a calendar server.
     private var remotePage: some View {
         let cal = Calendar.current
@@ -1164,15 +1173,6 @@ struct EventDetailView: View {
                     me: CalendarStore.myAddresses)
             }
         }
-        .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            if r?.hasRepeat == true {
-                Button("Только это событие", role: .destructive) { removeRemote(futures: false) }
-                Button("Это и все будущие", role: .destructive) { removeRemote(futures: true) }
-            } else {
-                Button("Удалить", role: .destructive) { removeRemote(futures: false) }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
     }
 
     // MARK: Invitation, people, the rest of what the event says
@@ -1186,7 +1186,7 @@ struct EventDetailView: View {
         }
         .padding(5)
         return bar
-            .glassEffect(.regular, in: Capsule())
+            .frosted(.regular, in: Capsule())
             .padding(.horizontal, 11).padding(.top, 8)
     }
 
@@ -1420,6 +1420,7 @@ struct EventDetailView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) { deleteChoices }
                     }
                     .padding(.top, 20)
                 }

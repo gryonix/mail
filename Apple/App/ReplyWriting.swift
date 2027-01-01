@@ -57,11 +57,22 @@ struct ReplyWriting {
     let example: String
     let signature: String
 
+    /// Who is written to. One Russian word is a person ("Дима") only when the letter is between friends.
+    private var addressee: Name {
+        var name = Name(sender)
+        if name.isOffice, ["ru", "uk"].contains(code.prefix(2)), Self.isFamiliar(letter, code: code),
+           sender.range(of: #"^\s*[А-ЯЁІЇЄҐ][а-яёіїєґ']+\s*$"#, options: .regularExpression) != nil, !Name(sender + " А").isOffice {
+            name.isOffice = false
+            name.first = sender.trimmingCharacters(in: .whitespaces)
+        }
+        return name
+    }
+
     // MARK: The whole letter
 
     /// "Sehr geehrte Frau Vogt," for every answer to this letter.
     func greeting() async -> String {
-        let to = Name(sender)
+        let to = addressee
         guard let pattern = Self.greetingLine(of: example) else {
             // No example: as formal as the letter itself.
             return isFormal || to.isOffice ? await formalGreeting(to) : familiarGreeting(to)
@@ -94,6 +105,10 @@ struct ReplyWriting {
 
     /// The text of an answer that says what the person noted down in a few words.
     func answer(asked: String, greeting: String) async -> String? {
+        if code.hasPrefix("ru"), Self.language(of: asked).hasPrefix("ru") || asked.count <= 8,
+           let said = await RussianWriting.text(from: asked, letter: letter, sender: sender, formal: isFormal, ask: ask) {
+            return framed([phrases?.thanks, said].compactMap { $0 }.joined(separator: " "), greeting: greeting)
+        }
         let foreign = asked.count > 8 && !code.isEmpty && Self.language(of: asked).prefix(2) != code.prefix(2)
         let wish = """
         This is the user's own answer to what the email asks of them, in short: "\(asked)". Write it out in complete, \
@@ -125,7 +140,7 @@ struct ReplyWriting {
             lines = (phrase.map { [$0] } ?? []) + lines.dropFirst()
         }
         // "Liebe Grüße" is not for a company.
-        if Name(sender).isOffice, !Self.isFormalText(example), let phrase = Self.closings[String(code.prefix(2))] { lines[0] = phrase }
+        if addressee.isOffice, !Self.isFormalText(example), let phrase = Self.closings[String(code.prefix(2))] { lines[0] = phrase }
         let below = signature.lowercased()
         return lines.filter { line in
             let bare = line.trimmingCharacters(in: CharacterSet(charactersIn: " ,.!")).lowercased()
@@ -141,7 +156,7 @@ struct ReplyWriting {
 
     /// Formal unless the example, or without one the letter, is between people on first-name terms.
     private var isFormal: Bool {
-        if Name(sender).isOffice { return true }
+        if addressee.isOffice { return true }
         let letterIs = !Self.isFamiliar(letter, code: code)
         if example.isEmpty { return letterIs }
         // An example in another language does not say who is on first-name terms in this one.
@@ -216,6 +231,9 @@ struct ReplyWriting {
             }
             if let notes, good.localizedCaseInsensitiveContains(notes) { continue }
             guard SystemTranslator.isClean(good, code: code) else { continue }
+            let endings = RussianForms.mended(good, code: code)
+            if endings.faults > 0, turn < 2 { continue }
+            good = endings.text
             // "…, так как у меня другие планы": a reason nobody gave.
             if bare, good.range(of: #",?\s*(так как|потому что|поскольку|из-за того|бо |оскільки|тому що|weil |da ich|because|since I|as I)"#, options: [.regularExpression, .caseInsensitive]) != nil { continue }
             if !code.isEmpty, good.count >= 30, Self.language(of: good).prefix(2) != code.prefix(2) { continue }
@@ -264,7 +282,7 @@ struct ReplyWriting {
             }
             name = name.replacingOccurrences(of: #"^\s*(Herr|Frau|Mr\.?|Mrs\.?|Ms\.?)\s+"#, with: "", options: .regularExpression)
             let words = name.split(separator: " ").map(String.init)
-            let office = #"@|\d|\b(gmbh|ag|kg|ug|e\.?v|inc|ltd|llc|team|service|support|info|office|kontakt|newsletter|no-?reply|verwaltung|bank|versicherung|universität|university|hochschule|amt|shop|verein|sekretariat|referat|fachschaft\w*|fsr|asta)\b|verwaltung|sekretariat|\b\w*(amt|büro)\b"#
+            let office = #"@|\d|\b(gmbh|ag|kg|ug|e\.?v|inc|ltd|llc|team|service|support|info|office|kontakt|newsletter|no-?reply|verwaltung|bank|versicherung|universität|university|hochschule|amt|shop|verein|sekretariat|referat|fachschaft\w*|fsr|asta)\b|verwaltung|sekretariat|\b\w*(amt|büro)\b|\b(компани|клиник|больниц|поликлин|школ|детск|детсад|библиотек|магазин|мебел|отел|гостиниц|агентств|турагент|страхов|автосервис|служб|поддержк|отдел|центр|доктор|врач|сосед|управля|банк|фонд|институт|университет|академи|студи|салон|ресторан|кафе|доставк|почт|интернет|команд|администрац|бухгалтер|секретар|ооо|зао|пао|ип)|банк\b"#
             guard words.count >= 2, words.count <= 5, name.range(of: office, options: [.regularExpression, .caseInsensitive]) == nil else {
                 isOffice = true
                 return

@@ -209,6 +209,7 @@ final class MailStore {
 
     var selectedMessage: MessageHeader? {
         didSet {
+            UsedLetters.left(for: selectedMessage, store: self)
             #if os(macOS)
             // The letter that was open is open again at the next start (the Mac's reading pane).
             if let m = selectedMessage {
@@ -260,6 +261,8 @@ final class MailStore {
     #endif
     /// A tab asked for from elsewhere ("day", "mail", "calendar", "reminders", "search").
     var requestedTab: String?
+    /// Words said to Siri, for the search to begin with.
+    var spokenSearch: String?
     /// iPhone: a page of the Mail tab asked for from outside.
     var requestedPage: ListScope?
     /// A letter asked for by a link is being looked for, maybe on the servers.
@@ -306,6 +309,10 @@ final class MailStore {
     /// Set once `start()` has loaded the accounts; a notification tap waits for it.
     var hasStarted = false
     var pendingNotification: NotificationTarget?
+    /// A letter somebody touched the notice of, while it is being fetched (`ArrivingLetter`).
+    var expected: NotificationTarget?
+    /// The person did not want to wait for it.
+    @ObservationIgnored var stoppedWaiting = false
     private(set) var pushError: String?
 
     /// What the "Ask Before Deleting" setting is waiting for an answer about.
@@ -432,8 +439,11 @@ final class MailStore {
     /// and open again where they were left.
     var minimized: [ComposeRequest] = []
     /// The pages on screen that hid the tab bar for buttons of their own.
-    var tabPages: [(id: UUID, away: Bool)] = []
-    var tabBarIsAway: Bool { tabPages.last?.away ?? false }
+    var tabPages: [(id: UUID, tab: String, away: Bool)] = []
+    /// The section on screen. Only its own pages decide: one left while it was still appearing (a start that goes on to
+    /// another section) never said that it was gone, and the bar stayed away there.
+    var shownTab = ""
+    var tabBarIsAway: Bool { tabPages.last { $0.tab == shownTab || $0.tab.isEmpty }?.away ?? false }
 
     /// How many cached rows the current folder has, so the list knows whether
     /// scrolling further is worth another page.
@@ -573,7 +583,7 @@ final class MailStore {
     /// run out the calendar was asked in vain, so it is read again.
     private func refreshMicrosoftCalendars() async {
         var renewed = false
-        for account in allAccounts where account.useCalendar || account.useReminders {
+        for account in allAccounts where account.useCalendar || account.useReminders || AccountCopies.needsCalendars(account.id) {
             let key = "cal:\(account.id)"
             guard var tokens = OAuthTokens.load(for: key) else { continue }
             if !tokens.isValid(for: 300) {
@@ -595,38 +605,44 @@ final class MailStore {
         }
     }
 
-    /// Turns the calendar or the reminders of a Microsoft mailbox on or off. The first time Microsoft's
-    /// own page asks the person to allow them. Nil when it worked, else what to tell the person.
-    func setMicrosoft(_ accountID: String, calendar: Bool, reminders: Bool) async -> String? {
-        guard var config = allAccounts.first(where: { $0.id == accountID }) else { return nil }
+    /// Microsoft's leave for the calendar or the lists of a mailbox. The first time its own page asks the person to
+    /// allow them. Nil when there is one, else what to tell the person.
+    func allowMicrosoft(_ accountID: String, calendar: Bool, reminders: Bool) async -> String? {
+        guard let config = allAccounts.first(where: { $0.id == accountID }) else { return nil }
         let key = "cal:\(accountID)"
-        if calendar || reminders {
-            do {
-                var tokens = OAuthTokens.load(for: key)
-                if let held = tokens, !held.isValid(for: 300) { tokens = try? await OAuthClient.refresh(held) }
-                let allowed: OAuthTokens
-                if let tokens { allowed = tokens } else { allowed = try await OAuthClient.signIn(with: .microsoftCalendar, hint: config.email).tokens }
-                engine.calendarUnlock(accountId: accountID, password: oauthSecret(accessToken: allowed.access))
-                let found = try await engine.calendarDiscover(accountId: accountID, server: "")
-                // One of the two may be closed by the organisation while the other is open.
-                if calendar, !config.useCalendar, !found.contains(where: \.events) { throw OAuthError(message: String(localized: "Microsoft не даёт доступ к календарю этого ящика.")) }
-                if reminders, !config.useReminders, !found.contains(where: \.todos) { throw OAuthError(message: String(localized: "Microsoft не даёт доступ к задачам этого ящика.")) }
-                try Keychain.save(password: allowed.keychainValue, for: key)
-            } catch {
-                if !config.useCalendar, !config.useReminders {
-                    Keychain.delete(accountID: key)
-                    engine.calendarUnlock(accountId: accountID, password: "")
-                }
-                return (error as? OAuthError)?.message ?? message(for: error)
-            }
+        do {
+            var tokens = OAuthTokens.load(for: key)
+            if let held = tokens, !held.isValid(for: 300) { tokens = try? await OAuthClient.refresh(held) }
+            let allowed: OAuthTokens
+            if let tokens { allowed = tokens } else { allowed = try await OAuthClient.signIn(with: .microsoftCalendar, hint: config.email).tokens }
+            engine.calendarUnlock(accountId: accountID, password: oauthSecret(accessToken: allowed.access))
+            let found = try await engine.calendarDiscover(accountId: accountID, server: "")
+            // One of the two may be closed by the organisation while the other is open.
+            if calendar, !config.useCalendar, !found.contains(where: \.events) { throw OAuthError(message: String(localized: "Microsoft не даёт доступ к календарю этого ящика.")) }
+            if reminders, !config.useReminders, !found.contains(where: \.todos) { throw OAuthError(message: String(localized: "Microsoft не даёт доступ к задачам этого ящика.")) }
+            try Keychain.save(password: allowed.keychainValue, for: key)
+            return nil
+        } catch {
+            closeMicrosoft(accountID)
+            return (error as? OAuthError)?.message ?? message(for: error)
         }
+    }
+
+    /// The leave is given back when nothing uses it: neither the calendar, nor the reminders, nor a copy between accounts.
+    func closeMicrosoft(_ accountID: String) {
+        guard isMicrosoft(accountID), let a = allAccounts.first(where: { $0.id == accountID }), !a.useCalendar, !a.useReminders, !AccountCopies.needsCalendars(accountID) else { return }
+        Keychain.delete(accountID: "cal:\(accountID)")
+        engine.calendarUnlock(accountId: accountID, password: "")
+    }
+
+    /// Turns the calendar or the reminders of a Microsoft mailbox on or off. Nil when it worked, else what to tell the person.
+    func setMicrosoft(_ accountID: String, calendar: Bool, reminders: Bool) async -> String? {
+        if calendar || reminders, let why = await allowMicrosoft(accountID, calendar: calendar, reminders: reminders) { return why }
+        guard var config = allAccounts.first(where: { $0.id == accountID }) else { return nil }
         config.useCalendar = calendar
         config.useReminders = reminders
         if let failure = await updateAccount(config: config, password: nil) { return failure }
-        if !calendar, !reminders {
-            Keychain.delete(accountID: key)
-            engine.calendarUnlock(accountId: accountID, password: "")
-        }
+        closeMicrosoft(accountID)
         await CalendarStore.shared.reload()
         await RemindersStore.shared.reload()
         return nil
@@ -654,6 +670,8 @@ final class MailStore {
                 UserDefaults.standard.set(true, forKey: "mailOpensOnAllInboxes")
                 fixed.scope = .allInboxes
             }
+            // Told not to stay where it was: from its beginning.
+            if !KeptPlace.keeps("mail") { fixed.scope = .allInboxes; fixed.only = nil }
             selection = fixed
             mailboxes = boxes
             #if os(iOS)
@@ -664,9 +682,14 @@ final class MailStore {
             }
             #endif
             reloadMessages()
+            #if os(iOS)
+            // The letter that was open is part of the first picture. `TabsRoot` looks after it from there.
+            if let tab = UserDefaults.standard.string(forKey: "lastTab") ?? Optional("inbox"), ["day", "inbox", "mail"].contains(tab),
+               let ref = KeptPlace.read(tab, KeptLetter.self)?.letter { selectedMessage = letter(ref) }
+            #endif
             #if os(macOS)
             let last = (UserDefaults.standard.string(forKey: "lastOpenedMessage") ?? "").components(separatedBy: "\u{1}")
-            if last.count == 3 {
+            if last.count == 3, KeptPlace.keeps("mail") {
                 selectedMessage = messages.first { $0.accountId == last[0] && $0.mailbox == last[1] && "\($0.uid)" == last[2] }
             }
             #endif
@@ -834,6 +857,7 @@ final class MailStore {
             Delivery.forget(id)
             NotesMail.shared.forget(id)
             ContactsMail.shared.forget(id)
+            AccountCopies.forget(id)
             loadAccounts()
             // Its letters leave the icon's number and the widget too.
             BackgroundMail.updateBadge(store: self)
@@ -882,6 +906,8 @@ final class MailStore {
         reloadMessages()
         // Every list is kept live, not only a folder: "All Inboxes" was watched by no one,
         // and new mail showed in its own mailbox but there only after a pull to refresh.
+        // Before the start nobody is signed in: `start` sees to both.
+        guard hasStarted else { return }
         startWatching()
         Task { await refreshSelectedMailbox() }
     }
@@ -913,6 +939,18 @@ final class MailStore {
         show(beforeDay ?? MailSelection(scope: .allInboxes, account: selectedAccountID, mailbox: selectedMailbox))
     }
     #endif
+
+    /// A letter by where it lies, if it is still there.
+    func letter(_ ref: LetterRef) -> MessageHeader? {
+        guard accounts.contains(where: { $0.id == ref.account }) else { return nil }
+        return try? engine.cachedMessage(accountId: ref.account, mailbox: ref.mailbox, uid: ref.uid)
+    }
+
+    /// Mail from its beginning: every inbox, no letter open.
+    func startOver() {
+        show(MailSelection(scope: .allInboxes, account: selectedAccountID, mailbox: selectedMailbox))
+        selectedMessage = nil
+    }
 
     /// "All Inboxes", "Flagged" and the like.
     func selectScope(_ new: ListScope) {
@@ -1072,8 +1110,9 @@ final class MailStore {
     }
 
     private func show(_ list: ScopeList) {
-        if list.messages != messages { messages = list.messages }
-        if list.threads != threads { threads = list.threads }
+        let (fresh, conversations) = (staying(list.messages), staying(list.threads))
+        if fresh != messages { messages = fresh }
+        if conversations != threads { threads = conversations }
         cachedCount = list.count
     }
 
@@ -1283,7 +1322,7 @@ final class MailStore {
             do {
                 let (account, folder) = searchPlace
                 let here = try engine.searchScoped(accountId: account, mailbox: folder, query: query, limit: 200)
-                messages = foundFor == searchIdentity ? SearchEverything.merged(here, foundOnServer) : here
+                messages = staying(foundFor == searchIdentity ? SearchEverything.merged(here, foundOnServer) : here)
             } catch { report(error); messages = [] }
             threads = []
             cachedCount = UInt32(messages.count)
@@ -1301,14 +1340,14 @@ final class MailStore {
             // must not scroll the user back to the top.
             if isThreaded {
                 let shown = max(UInt32(threads.count), Self.pageSize)
-                let fresh = try cachedThreads(accountID, mailbox, limit: shown, offset: 0)
+                let fresh = staying(try cachedThreads(accountID, mailbox, limit: shown, offset: 0))
                 if fresh != threads { threads = fresh }
                 if !messages.isEmpty { messages = [] }
                 cachedCount = try engine.cachedThreadCount(accountId: accountID, mailbox: mailbox)
             } else {
                 let shown = max(UInt32(messages.count), Self.pageSize)
-                let fresh = try engine.cachedMessages(
-                    accountId: accountID, mailbox: mailbox, limit: shown, offset: 0, sort: sort)
+                let fresh = staying(try engine.cachedMessages(
+                    accountId: accountID, mailbox: mailbox, limit: shown, offset: 0, sort: sort))
                 if fresh != messages { messages = fresh }
                 if !threads.isEmpty { threads = [] }
                 cachedCount = try engine.cachedMessageCount(accountId: accountID, mailbox: mailbox)
@@ -1566,7 +1605,7 @@ final class MailStore {
         leave(thread)
         stopWaiting(thread.messages)
         await undoGroup(String(localized: "Удаление")) {
-            for message in letters { await delete(message) }
+            await deleteAll(letters)
         }
         reloadMessages()
     }
@@ -1579,7 +1618,7 @@ final class MailStore {
         stopWaiting(thread.messages)
         if waited, letters.allSatisfy(isSent) { return reloadMessages() }
         await undoGroup(String(localized: "Архивирование")) {
-            for message in letters { await archive(message) }
+            await archiveAll(letters)
         }
         reloadMessages()
     }
@@ -1594,7 +1633,7 @@ final class MailStore {
     func junkThread(_ thread: MessageThread) async {
         let letters = movable(thread)
         leave(thread)
-        await undoGroup(String(localized: "Перемещение в спам")) { for message in letters { await markJunk(message) } }
+        await undoGroup(String(localized: "Перемещение в спам")) { await junkAll(letters) }
         reloadMessages()
     }
 
@@ -1617,8 +1656,72 @@ final class MailStore {
         selectedMessage = Prefs.showsNextAfterRemoval ? neighbour(of: open, by: 1) ?? neighbour(of: open, by: -1) : nil
     }
 
-    /// Letters deleted or moved here that the server has not been told about yet: the cache still has them.
-    @ObservationIgnored private var leaving: Set<String> = []
+    /// Letters deleted or moved here that the server has not been told about yet, and since when: the cache still has them.
+    /// Read again meanwhile, the list showed them once more until the server had answered (2026-12-31).
+    @ObservationIgnored private var leaving: [String: Date] = [:]
+
+    /// Should nobody say how it ended, a letter does not stay hidden for good.
+    private func isLeaving(_ m: MessageHeader) -> Bool { leaving[m.key].map { $0.timeIntervalSinceNow > -120 } ?? false }
+
+    private func staying(_ letters: [MessageHeader]) -> [MessageHeader] {
+        leaving.isEmpty ? letters : letters.filter { !isLeaving($0) }
+    }
+
+    /// A conversation of which only one's own answers are left is not in this list any more.
+    private func staying(_ list: [MessageThread]) -> [MessageThread] {
+        guard !leaving.isEmpty else { return list }
+        return list.compactMap { t in
+            guard t.messages.contains(where: isLeaving) else { return t }
+            guard let rest = t.only({ !isLeaving($0) }) else { return nil }
+            if scope == .allSent || scope == .folder && selectedMailbox.map({ box in rest.messages.contains { $0.mailbox == box } }) == true { return rest }
+            return rest.messages.allSatisfy(isSent) ? nil : rest
+        }
+    }
+
+    /// Several letters go from the screen in one movement; the server hears of them one after another.
+    private func vanish(_ letters: [MessageHeader]) {
+        let going = letters.filter { !isLeaving($0) }
+        guard !going.isEmpty else { return }
+        Haptics.play(.weighty)
+        for m in going { tellNear(m, gone: true) }
+        Motion.run(Motion.snappy) {
+            let keys = Set(going.map(\.key))
+            if let open = selectedMessage, keys.contains(open.key) {
+                var next: MessageHeader?
+                if Prefs.showsNextAfterRemoval {
+                    for step in [1, -1] where next == nil {
+                        var by = step
+                        while let n = neighbour(of: open, by: by) { if !keys.contains(n.key) { next = n; break }; by += step }
+                    }
+                }
+                selectedMessage = next
+            }
+            for m in going { leaving[m.key] = .now }
+            let before = messages.count + threads.count
+            messages = staying(messages)
+            threads = staying(threads)
+            cacheTick += 1
+            cachedCount -= min(cachedCount, UInt32(max(before - messages.count - threads.count, 0)))
+        }
+    }
+
+    func deleteAll(_ letters: [MessageHeader]) async {
+        vanish(letters)
+        for m in letters { await delete(m) }
+    }
+
+    func archiveAll(_ letters: [MessageHeader]) async {
+        vanish(letters.filter { m in
+            guard let to = (try? engine.mailboxForRole(accountId: m.accountId, role: .archive)) ?? nil, to != m.mailbox else { return false }
+            return !(awaitedLetter(m)?.back != nil && isSent(m))
+        })
+        for m in letters { await archive(m) }
+    }
+
+    func junkAll(_ letters: [MessageHeader]) async {
+        vanish(letters.filter { m in ((try? engine.mailboxForRole(accountId: m.accountId, role: .junk)) ?? nil).map { $0 != m.mailbox } ?? false })
+        for m in letters { await markJunk(m) }
+    }
 
     /// One letter of an open conversation goes; the page stays with the rest of it.
     func requestDelete(_ message: MessageHeader, from conversation: [MessageHeader]) {
@@ -1658,7 +1761,7 @@ final class MailStore {
             (try? engine.conversation(accountId: message.accountId, mailbox: message.mailbox, uid: message.uid)) ?? []
         }.value
         Task { await freshenSent([message.accountId]) }
-        let there = found.filter { !leaving.contains($0.key) }
+        let there = staying(found)
         return there.isEmpty ? [message] : there
     }
 
@@ -1726,12 +1829,12 @@ final class MailStore {
             if isThreaded {
                 // Fewer than counted: an answer in Sent can join two conversations into one.
                 let more = try cachedThreads(accountID, mailbox, limit: Self.pageSize, offset: shown)
-                threads += more
+                threads += staying(more)
                 return !more.isEmpty
             } else {
-                messages += try engine.cachedMessages(
+                messages += staying(try engine.cachedMessages(
                     accountId: accountID, mailbox: mailbox,
-                    limit: Self.pageSize, offset: shown, sort: sort)
+                    limit: Self.pageSize, offset: shown, sort: sort))
             }
             return true
         } catch {
@@ -1885,6 +1988,7 @@ final class MailStore {
         do {
             try await engine.deleteMessage(
                 accountId: message.accountId, mailbox: message.mailbox, uid: message.uid)
+            leaving[message.key] = nil
             tellNear(folders: [message.mailbox, trash], of: message.accountId)
             if let trash, trash != message.mailbox, !message.messageId.isEmpty {
                 recordUndo(String(localized: "Удаление"),
@@ -1892,7 +1996,7 @@ final class MailStore {
             }
         } catch {
             report(error)
-            leaving.remove(message.key)
+            leaving[message.key] = nil
             tellNear(message, gone: false)
             cacheTick += 1
             await refreshSelectedMailbox()
@@ -1912,6 +2016,7 @@ final class MailStore {
             try await engine.moveMessage(
                 accountId: message.accountId, mailbox: message.mailbox,
                 uid: message.uid, destination: destination)
+            leaving[message.key] = nil
             tellNear(folders: [message.mailbox, destination], of: message.accountId)
             if !message.messageId.isEmpty {
                 recordUndo(String(localized: "Архивирование"),
@@ -1919,7 +2024,7 @@ final class MailStore {
             }
         } catch {
             report(error)
-            leaving.remove(message.key)
+            leaving[message.key] = nil
             tellNear(message, gone: false)
             cacheTick += 1
             await refreshSelectedMailbox()
@@ -1933,6 +2038,7 @@ final class MailStore {
             try await engine.moveMessage(
                 accountId: message.accountId, mailbox: message.mailbox,
                 uid: message.uid, destination: destination)
+            leaving[message.key] = nil
             tellNear(folders: [message.mailbox, destination], of: message.accountId)
             if !message.messageId.isEmpty {
                 recordUndo(undoTitle ?? String(localized: "Перемещение"),
@@ -1940,7 +2046,7 @@ final class MailStore {
             }
         } catch {
             report(error)
-            leaving.remove(message.key)
+            leaving[message.key] = nil
             tellNear(message, gone: false)
             cacheTick += 1
             await refreshSelectedMailbox()
@@ -1978,6 +2084,7 @@ final class MailStore {
     }
 
     func move(_ letters: [MessageHeader], to target: MoveTarget) async {
+        vanish(letters.filter { m in target.folder[m.accountId].map { $0 != m.mailbox } ?? false })
         await undoGroup(String(localized: "Перемещение")) {
             for m in letters {
                 guard let box = target.folder[m.accountId], box != m.mailbox else { continue }
@@ -2031,7 +2138,7 @@ final class MailStore {
         let there = (messages + threads.flatMap(\.messages)).first {
             $0.accountId == account && $0.mailbox == l.mailbox && (l.messageID.isEmpty ? $0.uid == l.uid : $0.messageId == l.messageID)
         }
-        if l.gone == false { leaving = leaving.filter { there == nil || $0 != there!.key }; reloadMessages(); return }
+        if l.gone == false { came(back: l, account); reloadMessages(); return }
         guard let there else { return }
         if l.gone == true { Motion.run(Motion.snappy) { forgetLocallyNow(there) } } else {
             Motion.run(Motion.smooth) { patchLocal(there) { if let s = l.seen { $0.seen = s }; if let f = l.flagged { $0.flagged = f } } }
@@ -2040,10 +2147,19 @@ final class MailStore {
 
     func came(folders: [String], of account: String) async {
         for f in folders { try? await syncFolder(account, f) }
+        // What the server has heard of over there is in the cache now as it is.
+        for f in folders { leaving = leaving.filter { !$0.key.hasPrefix("\(account)|\(f)|") } }
         reloadMessagesFromCache()
     }
 
+    /// It did not go after all. It is not in the list, so it is told by its place.
+    private func came(back l: InstantLink.Letter, _ account: String) {
+        leaving = leaving.filter { $0.key != "\(account)|\(l.mailbox)|\(l.uid)" }
+    }
+
     private func forgetLocally(_ message: MessageHeader) {
+        // Gone from the screen already, together with others.
+        guard !isLeaving(message) else { return }
         Haptics.play(.weighty)
         tellNear(message, gone: true)
         Motion.run(Motion.snappy) { forgetLocallyNow(message) }
@@ -2066,8 +2182,8 @@ final class MailStore {
         // close and an open in the same moment could leave the screen on the list.
         if wasOpen { selectedMessage = next }
         messages.removeAll(where: same)
-        leaving.insert(message.key)
-        threads = threads.compactMap { t in t.messages.contains(where: same) ? t.only { !same($0) } : t }
+        leaving[message.key] = .now
+        threads = staying(threads)
         cacheTick += 1
         cachedCount = cachedCount > 0 ? cachedCount - 1 : 0
     }
@@ -2125,6 +2241,16 @@ final class MailStore {
             cc: addresses(value("cc")), bcc: addresses(value("bcc")),
             subject: value("subject"), bodyText: value("body"),
             attachments: [], inReplyTo: "", references: "", quotePlain: "", quotedHtml: "", linkCardsHtml: ""))))
+    }
+
+    /// A new letter with what another app shared, over the signature.
+    func letter(sharing words: String, subject: String, attachments: [OutgoingAttachment]) -> ComposeRequest {
+        let account = defaultSendAccountID
+        let signature = AccountSignatures.effective(account, answering: false)
+        let body = [words, signature.isEmpty ? "" : "\n\n" + signature].joined()
+        return ComposeRequest(message: OutgoingMessage(to: [], cc: [], bcc: [], subject: subject, bodyText: body, attachments: attachments,
+                                                       inReplyTo: "", references: "", quotePlain: "", quotedHtml: "", linkCardsHtml: ""),
+                              restored: true, accountID: account)
     }
 
     /// The signature of the mailbox, under the cursor's start — two blank

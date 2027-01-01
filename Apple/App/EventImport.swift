@@ -182,7 +182,7 @@ struct EventImportSheet: View {
         var draft: EventDraft
         var chosen: Bool
         var held: Bool
-        /// From a dictation: where it is on the map, and who is asked to come.
+        /// Where it is on the map; and from a dictation, who is asked to come.
         var places: [SpokenEvent.Place] = []
         var place: SpokenEvent.Place?
         var guests: [SpokenEvent.Guest] = []
@@ -616,9 +616,25 @@ struct EventImportSheet: View {
         }
         let held = await model.events(from: events.map(\.start).min()!.addingTimeInterval(-3600), to: events.map(\.end).max()!.addingTimeInterval(3600))
         guard !Task.isCancelled else { return }
+        var places: [String: (text: String, place: SpokenEvent.Place?, others: [SpokenEvent.Place])] = [:]
+        if guessed {
+            let own = MyPlaces.shared.places.map(\.address)
+            for (i, e) in events.enumerated() where e.url.isEmpty {
+                let address = AddressFinder.address(for: e.location, words: e.evidence, in: text, alone: events.count == 1, own: own)
+                // Without a street only a few are asked for on the map: a timetable names a room in every line.
+                guard address != nil || events.count == 1 || !e.location.isEmpty && i < 5 else { continue }
+                let hit = await SpokenEvent.onMap(e.location, address, names: (address.map { AddressFinder.above($0, in: text) } ?? (events.count == 1 ? AddressFinder.beside(e.evidence, in: text) : [])) + [e.title])
+                guard !Task.isCancelled else { return }
+                // An address stands as it was written, also when the map cannot be asked.
+                places[e.id] = (hit.best?.text ?? address.map { AddressFinder.joined(e.location, $0) } ?? e.location, hit.best, hit.offers)
+            }
+        }
         found = events.map { e in
             let there = held.contains { $0.title.caseInsensitiveCompare(e.title) == .orderedSame && abs($0.start.timeIntervalSince(e.start)) < 60 }
-            return Found(event: e, draft: EventDraft(e, calendarID: calendarID), chosen: !there && !e.isPast && !unsure.contains(e.id), held: there)
+            var draft = EventDraft(e, calendarID: calendarID)
+            let spot = places[e.id]
+            if let spot { draft.location = spot.text }
+            return Found(event: e, draft: draft, chosen: !there && !e.isPast && !unsure.contains(e.id), held: there, places: spot?.others ?? [], place: spot?.place)
         }
         Haptics.play(.success)
         stage = .list
@@ -658,6 +674,11 @@ struct EventImportSheet: View {
                 if let answer = try? await AIAssistant.complete(system: EventFinder.instructions(now: .now), user: EventFinder.prompt(piece),
                                                                 store: MailStore.shared, maxTokens: 1000, temperature: 0.1) {
                     own = EventFinder.events(answer: answer, text: piece)
+                    #if DEBUG
+                    if UserDefaults.standard.string(forKey: "debugEventImport") != nil {
+                        try? answer.write(to: URL.temporaryDirectory.appending(path: "import-answer.txt"), atomically: true, encoding: .utf8)
+                    }
+                    #endif
                 }
                 let ruled = EventFinder.byRules(piece)
                 if own.isEmpty { own = ruled } else {

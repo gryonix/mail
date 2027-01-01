@@ -56,7 +56,7 @@ struct PeopleAskPage: View {
         case .read(let url): PeopleImport(url: url)
         case .apple: PeopleImport(url: nil)
         case .export(let place): PeopleExport(people: PeopleStore.shared.list(place).map(\.id), name: PeopleStore.shared.title(place))
-        case .copy: PeopleCopyPage()
+        case .copy: AccountCopyPage(copy: PeopleCopy.shared)
         }
     }
 }
@@ -90,10 +90,10 @@ private struct PeopleImport: View {
             .navigationTitle("Импорт контактов")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { dismiss() }.disabled(done != nil) }
+                ToolbarItem(placement: .cancellationAction) { CancelButton { dismiss() }.disabled(done != nil) }
                 ToolbarItem(placement: .confirmationAction) {
                     if done != nil { ProgressView().controlSize(.small) } else {
-                        Button(role: .confirm) { Task { await add() } }.disabled(picked.isEmpty || home.isEmpty).accessibilityIdentifier("contacts.import")
+                        ConfirmButton { Task { await add() } }.disabled(picked.isEmpty || home.isEmpty).accessibilityIdentifier("contacts.import")
                     }
                 }
             }

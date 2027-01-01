@@ -34,6 +34,8 @@ final class FakeMailServer: @unchecked Sendable {
     /// Changes with every writing of a card.
     var cardVersions: Set<Int> { lock.withLock { Set(cards.values.map(\.0)) } }
     var contacts: [String] { lock.withLock { cards.values.map(\.1) } }
+    /// Seconds before a change to a letter is answered.
+    var slowness = 0.0
     private var state = 1
     private var next = 100
 
@@ -129,6 +131,41 @@ final class FakeMailServer: @unchecked Sendable {
 
     private func json(_ value: Any) -> Data { (try? JSONSerialization.data(withJSONObject: value)) ?? Data() }
 
+    private var collections: [String: (name: String, todos: Bool)] = ["/cal/me/work/": ("Work", false)]
+    private var entries: [String: (Int, String)] = [:]
+    /// The calendars and lists by name, with the files in each.
+    var calendars: [String: [String]] {
+        lock.withLock { Dictionary(uniqueKeysWithValues: collections.map { c in (c.value.name, entries.filter { $0.key.hasPrefix(c.key) }.map(\.value.1)) }) }
+    }
+
+    /// Calendars and lists (CalDAV), as much of it as `caldav.rs` asks for.
+    private func caldav(_ method: String, _ path: String, _ body: String) -> (String, Data) {
+        func many(_ all: [(String, String)]) -> (String, Data) {
+            ("207 Multi-Status", Data(("<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:cs=\"http://calendarserver.org/ns/\">" + all.map {
+                "<d:response><d:href>\($0.0)</d:href><d:propstat><d:prop>\($0.1)</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            }.joined() + "</d:multistatus>").utf8))
+        }
+        switch (method, path) {
+        case ("PROPFIND", "/.well-known/caldav"): return many([("/cal/me/", "<d:current-user-principal><d:href>/cal/me/</d:href></d:current-user-principal><c:calendar-home-set><d:href>/cal/me/</d:href></c:calendar-home-set>")])
+        case ("PROPFIND", "/cal/me/"):
+            return many([("/cal/me/", "<d:resourcetype><d:collection/></d:resourcetype><c:calendar-home-set><d:href>/cal/me/</d:href></c:calendar-home-set>")] + collections.map { p, c in
+                (p, "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>\(c.name)</d:displayname><c:supported-calendar-component-set><c:comp name=\"\(c.todos ? "VTODO" : "VEVENT")\"/></c:supported-calendar-component-set><d:current-user-privilege-set><d:privilege><d:all/></d:privilege></d:current-user-privilege-set><cs:getctag>c\(next)</cs:getctag>")
+            })
+        case ("REPORT", _): return many(entries.filter { $0.key.hasPrefix(path) }.map { ($0.key, "<d:getetag>\"\($0.value.0)\"</d:getetag><c:calendar-data>\($0.value.1.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</c:calendar-data>") })
+        case ("PROPFIND", _): return entries[path].map { many([(path, "<d:getetag>\"\($0.0)\"</d:getetag>")]) } ?? ("404 Not Found", Data())
+        case ("GET", _): return entries[path].map { ("200 OK", Data($0.1.utf8)) } ?? ("404 Not Found", Data())
+        case ("MKCALENDAR", _):
+            next += 1
+            let name = body.components(separatedBy: "<d:displayname>").last?.components(separatedBy: "<").first ?? ""
+            collections[path.hasSuffix("/") ? path : path + "/"] = (name, body.contains("VTODO"))
+            return ("201 Created", Data())
+        case ("PUT", _): next += 1; entries[path] = (next, body); return ("201 Created", Data())
+        case ("DELETE", _): next += 1; entries[path] = nil; return ("204 No Content", Data())
+        case ("OPTIONS", _): return ("200 OK", Data())
+        default: return ("404 Not Found", Data())
+        }
+    }
+
     /// Contacts (CardDAV), as much of it as `carddav.rs` asks for.
     private func carddav(_ method: String, _ path: String, _ body: String) -> (String, Data) {
         func many(_ all: [(String, String)]) -> (String, Data) {
@@ -186,6 +223,7 @@ final class FakeMailServer: @unchecked Sendable {
             ] as [String: Any]))
         }
         if path.hasPrefix("/card/") || path == "/.well-known/carddav" { return carddav(method, path, String(decoding: body, as: UTF8.self)) }
+        if path.hasPrefix("/cal/") || path == "/.well-known/caldav" { return caldav(method, path, String(decoding: body, as: UTF8.self)) }
         // Calendars to follow, each with one event today for the whole day.
         if path.hasSuffix(".ics") {
             let f = DateFormatter()
@@ -286,6 +324,7 @@ final class FakeMailServer: @unchecked Sendable {
             // What changed is not kept: "read it anew" unless nothing did.
             return since == "\(state)" ? ["newState": since, "created": [], "updated": [], "destroyed": [], "hasMoreChanges": false] as [String: Any] : nil
         case "Email/set":
+            if slowness > 0 { Thread.sleep(forTimeInterval: slowness) }
             for (id, p) in args["update"] as? [String: [String: Any]] ?? [:] { change(id) { patch(&$0, p) } }
             for id in args["destroy"] as? [String] ?? [] { letters[user]?.removeAll { $0.id == id }; state += 1 }
             return ["updated": [:], "destroyed": args["destroy"] ?? [], "newState": "\(state)"]

@@ -121,7 +121,7 @@ struct MailboxSidebar: View {
 
     #if os(iOS)
     /// Where a tap in the phone's Mail tab goes: into the folder, right here.
-    struct Route: Hashable {
+    struct Route: Hashable, Codable {
         var scope: ListScope?
         var account: String?
         var mailbox: String?

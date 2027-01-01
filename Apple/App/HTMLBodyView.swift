@@ -31,6 +31,8 @@ struct HTMLBodyView {
     /// Days, numbers and addresses in the letter that can be touched, as it writes them.
     var marks: [LetterMark] = []
     var openDate: ((Int) -> Void)? = nil
+    /// A link of the letter was opened in the browser.
+    var openedLink: ((URL) -> Void)? = nil
     /// The numbers and addresses the marks stand for, who wrote the letter, and what is to be done with one.
     var contacts: [LetterContact] = []
     var sender = ""
@@ -54,6 +56,11 @@ struct HTMLBodyView {
     /// Whether a page says anything about how it wants to look, or carries pictures drawn for white.
     static func hasLook(_ html: String) -> Bool {
         html.range(of: #"<(?:style|table|font|img|svg|link)\b|\b(?:style|class|bgcolor|color|background)\s*="#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The page the app itself put in. A letter goes nowhere on its own: no page that opens by itself, no form.
+    static func isOwnPage(_ action: WKNavigationAction) -> Bool {
+        action.navigationType == .other && action.targetFrame?.isMainFrame == true && action.request.url?.absoluteString == "about:blank"
     }
 
     static func makeWebView(loader: InlineAttachmentLoader) -> WKWebView {
@@ -113,9 +120,11 @@ struct HTMLBodyView {
         // plain https stays allowed for whatever the rewrite does not catch.
         let rewritten = showRemoteContent ? LetterImages.rewrite(cleaned) : cleaned
         // The letter's own viewport tag would come after ours and win: the app
-        // decides the page's width, so it goes.
+        // decides the page's width, so it goes. So does everything else of that kind: `http-equiv=refresh`
+        // opens a page by itself, and WebKit connects to its server before it asks whether it may.
+        // A space stays in its place: with nothing there, "<li<link x>nk rel=preconnect>" became a tag again.
         let html = Self.withoutScreenHeights(rewritten.replacingOccurrences(
-            of: #"<meta\b[^>]*name\s*=\s*["']?viewport[^>]*>"#, with: "",
+            of: #"<(?:meta|base|link)\b[^>]*(?:>|\z)"#, with: " ",
             options: [.regularExpression, .caseInsensitive]))
         let cached = "\(LetterImages.scheme):"
         let own = "\(InlineAttachmentLoader.scheme):"
@@ -130,7 +139,7 @@ struct HTMLBodyView {
         <meta name="viewport" content="\(viewportWidth.map { "width=\(Int($0.rounded(.up)))" } ?? "width=device-width, initial-scale=1")">
         <meta name="referrer" content="no-referrer">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; \
-        style-src 'unsafe-inline'; img-src \(imgSrc); font-src \(fonts); media-src \(remote);">
+        style-src 'unsafe-inline'; img-src \(imgSrc); font-src \(fonts); media-src \(remote); form-action 'none'; base-uri 'none';">
         <style>
           /* Newsletters are drawn for a white page: their own colours (and white cells
              with dark text) only work on white. In dark mode the default text turned
@@ -213,6 +222,7 @@ extension HTMLBodyView: NSViewRepresentable {
         c.openAttachment = openAttachment
         c.marks = marks
         c.openDate = openDate
+        c.openedLink = openedLink
         (c.contacts, c.sender, c.onContact) = (contacts, sender, onContact)
         c.attachmentMenu = attachmentMenu
         let docKey = html + (showRemoteContent ? "|remote" : "|local") + (takesColours ? "|card" : "")
@@ -273,6 +283,7 @@ extension HTMLBodyView: UIViewRepresentable {
         c.openAttachment = openAttachment
         c.marks = marks
         c.openDate = openDate
+        c.openedLink = openedLink
         (c.contacts, c.sender, c.onContact) = (contacts, sender, onContact)
         c.attachmentMenu = attachmentMenu
         c.onReady = onReady
@@ -384,6 +395,7 @@ final class LinkOpener: NSObject, WKNavigationDelegate {
     var openAttachment: ((UInt32) -> Void)?
     var marks: [LetterMark] = []
     var openDate: ((Int) -> Void)?
+    var openedLink: ((URL) -> Void)?
     var contacts: [LetterContact] = []
     var sender = ""
     var onContact: ((LetterContact, LetterContact.Act) -> Void)?
@@ -715,9 +727,11 @@ final class LinkOpener: NSObject, WKNavigationDelegate {
     ) {
         guard navigationAction.navigationType == .linkActivated,
               let url = navigationAction.request.url else {
-            decisionHandler(.allow)
+            decisionHandler(HTMLBodyView.isOwnPage(navigationAction) ? .allow : .cancel)
             return
         }
+        // To another place in the same letter.
+        if url.scheme == "about", url.fragment() != nil { decisionHandler(.allow); return }
         // A picture or a file card of the letter itself: opened by the app.
         if url.scheme == InlineAttachmentLoader.openScheme {
             if let index = UInt32(url.absoluteString.dropFirst(InlineAttachmentLoader.openScheme.count + 1)) {
@@ -749,12 +763,14 @@ final class LinkOpener: NSObject, WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+        decisionHandler(.cancel)
+        guard SafeLink.allowed(url) else { Haptics.play(.failure); return }
+        openedLink?(url)
         #if os(macOS)
         NSWorkspace.shared.open(url)
         #else
         UIApplication.shared.open(url)
         #endif
-        decisionHandler(.cancel)
     }
 }
 

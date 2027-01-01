@@ -157,7 +157,8 @@ struct ListFoldersIntent: AppIntent {
 struct OpenMessageIntent: AppIntent, OpenIntent {
     static let title: LocalizedStringResource = "Открыть письмо"
     static let description = IntentDescription("Открывает письмо в приложении.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @Parameter(title: "Письмо") var target: MailMessageEntity
 
@@ -175,7 +176,8 @@ struct OpenMessageIntent: AppIntent, OpenIntent {
 struct OpenFolderIntent: AppIntent, OpenIntent {
     static let title: LocalizedStringResource = "Открыть папку"
     static let description = IntentDescription("Открывает папку почты.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @Parameter(title: "Папка") var target: MailFolderEntity
 
@@ -191,7 +193,8 @@ struct OpenFolderIntent: AppIntent, OpenIntent {
 struct OpenAllInboxesIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть все входящие"
     static let description = IntentDescription("Открывает входящие всех ящиков.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -205,7 +208,8 @@ struct OpenAllInboxesIntent: AppIntent {
 struct OpenFlaggedIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть письма с флажком"
     static let description = IntentDescription("Открывает все письма с флажком.", categoryName: "Открыть")
-    static let supportedModes: IntentModes = .foreground
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {

@@ -193,6 +193,7 @@ struct WalletTicketsCard<Close: View>: View {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
                 }
                 .contentShape(Rectangle())
+                .grows("ticket|\(t.id)")
                 }
                 .buttonStyle(.plain)
             }
@@ -203,7 +204,7 @@ struct WalletTicketsCard<Close: View>: View {
             }
         }
         .letterCard()
-        .sheet(item: $opened) { TicketPage(tickets: tickets, shown: $0.id) }
+        .sheet(item: $opened) { TicketPage(tickets: tickets, shown: $0.id).grown("ticket|\($0.id)") }
     }
 
     private var button: some View {

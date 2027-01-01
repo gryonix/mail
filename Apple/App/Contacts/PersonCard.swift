@@ -46,6 +46,7 @@ struct PersonCard: View {
         .environment(\.personHasPhoto, photo != nil)
         .navigationTitle("")
         .inlineNavigationTitle()
+        .handoff(section: "contacts", title: String(localized: "Контакты"), id: id, name: person?.handoffName ?? "")
         #if os(iOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .background(LightClock())
@@ -107,7 +108,7 @@ struct PersonCard: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
             .textSelection(.enabled)
-            GlassEffectContainer(spacing: 4) {
+            FrostGroup(spacing: 4) {
                 HStack(spacing: 8) {
                     round("Сообщение", "message.fill", p.phones + p.emails) { PersonDo.message([$0]) }
                     round("Позвонить", "phone.fill", p.phones) { PersonDo.call($0) }
@@ -139,7 +140,7 @@ struct PersonCard: View {
             }
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(!values.isEmpty), in: .circle)
+        .frosted(.regular.interactive(!values.isEmpty), in: .circle)
         .disabled(values.isEmpty)
         .accessibilityLabel(Text(title))
     }
@@ -174,7 +175,7 @@ struct PersonCard: View {
             PersonGroup {
                 ForEach(c.urlAddresses, id: \.identifier) { v in
                     let text = v.value as String
-                    line(PersonLabels.name(v.label), text, "safari.fill") { if let url = URL(string: text.contains(":") ? text : "https://" + text) { openURL(url) } } menu: { EmptyView() }
+                    line(PersonLabels.name(v.label), text, "safari.fill") { if let url = URL(string: text.contains(":") ? text : "https://" + text), SafeLink.allowed(url) { openURL(url) } } menu: { EmptyView() }
                 }
             }
         }
@@ -207,7 +208,7 @@ struct PersonCard: View {
             PersonGroup {
                 ForEach(c.socialProfiles, id: \.identifier) { v in
                     let p = v.value
-                    line(CNSocialProfile.localizedString(forService: p.service), p.username.isEmpty ? p.urlString : p.username, "link") { if let url = URL(string: p.urlString) { openURL(url) } } menu: { EmptyView() }
+                    line(CNSocialProfile.localizedString(forService: p.service), p.username.isEmpty ? p.urlString : p.username, "link") { if let url = URL(string: p.urlString), SafeLink.allowed(url) { openURL(url) } } menu: { EmptyView() }
                 }
                 ForEach(c.instantMessageAddresses, id: \.identifier) { v in
                     line(CNInstantMessageAddress.localizedString(forService: v.value.service), v.value.username, nil) {} menu: { EmptyView() }
@@ -237,9 +238,7 @@ struct PersonCard: View {
     }
 
     private func map(_ address: String) {
-        var parts = URLComponents(string: "https://maps.apple.com/")
-        parts?.queryItems = [URLQueryItem(name: "q", value: address.replacingOccurrences(of: "\n", with: ", "))]
-        if let url = parts?.url { openURL(url) }
+        Task { await MapsApp.open(address) }
     }
 
     /// The day in the calendar, the next time it comes.

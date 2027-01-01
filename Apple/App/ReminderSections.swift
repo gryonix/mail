@@ -40,7 +40,7 @@ struct ReminderSectionsSheet: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { add(); dismiss() }.accessibilityLabel("Готово")
+                    ConfirmButton { add(); dismiss() }.accessibilityLabel("Готово")
                 }
             }
         }

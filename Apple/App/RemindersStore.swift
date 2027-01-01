@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Synchronization
 import UserNotifications
 #if os(iOS)
 import CoreLocation
@@ -195,7 +196,7 @@ struct ReminderPlace: Hashable, Sendable {
     var title: String
     var latitude: Double
     var longitude: Double
-    var radius: Double = 100
+    var radius: Double = 150
     var leaving = false
 }
 
@@ -332,7 +333,7 @@ extension Reminder {
 }
 
 /// The smart lists on top of Reminders' first screen.
-enum SmartList: String, CaseIterable, Identifiable {
+enum SmartList: String, CaseIterable, Identifiable, Codable {
     case today, scheduled, all, flagged, urgent, completed, assigned
     var id: String { rawValue }
 
@@ -430,7 +431,7 @@ final class RemindersStore {
     /// A reminder whose banner was tapped: the calendar opens Reminders on it.
     var pendingOpen: String?
     /// What the menu of the tab asked for.
-    enum Wish: Equatable { case newList, show(SmartList) }
+    enum Wish: Equatable { case newList, show(SmartList), list(String) }
     var wish: Wish?
     /// The list (its key) that should open with a new row being typed: the first screen's plus.
     var newRowRequest: String?
@@ -484,7 +485,7 @@ final class RemindersStore {
     /// "Assigned to Me" is there only once some list is shared, as in Apple's Reminders.
     var visibleSmart: [SmartList] {
         let shared = lists.contains { isShared($0) }
-        return SmartList.allCases.filter { !hiddenSmart.contains($0.rawValue) && ($0 != .assigned || shared) }
+        return SmartList.allCases.filter { !hiddenSmart.contains($0.rawValue) && ($0 != .assigned || shared) && ($0 != .urgent || Newer.system) }
     }
 
     private struct Source: Sendable {
@@ -599,6 +600,9 @@ final class RemindersStore {
         // What was left out while it was off is read now.
         Task { await reload(network: false) }
     }
+
+    /// A list that is only a copy of another: the reminders would stand and ring twice.
+    func hideCopy(_ key: String) { switchedOff.insert(key) }
 
     private func showSwitchedOn(_ all: [Reminder]) {
         lists = allLists.filter(isOn)
@@ -1147,6 +1151,10 @@ final class RemindersStore {
             if let m = await save(r) {
                 notice = m
                 ReminderNotifier.ringAgain(r, at: date)
+            } else if r.ringsEarlyHere {
+                // Put off, it rings once: not also as long before the new time as it did before the old one.
+                ReminderSnoozes.set(old, to: date)
+                ReminderNotifier.reschedule(items)
             }
             return
         }
@@ -1296,7 +1304,7 @@ final class RemindersStore {
 enum EventNotifier {
     private static let prefix = "gm-event-"
     static let category = "gm-event"
-
+    private static let turn = Turn()
 
     /// When an event's alert goes off, or nil when it has none (or was skipped, or is over). The server's
     /// own alert wins; without one the calendar's default is used. An all-day event's server alert counts
@@ -1345,7 +1353,9 @@ enum EventNotifier {
         .prefix(26)   // of the 64 the system keeps per app, see `ReminderNotifier.reschedule`
         DebugLog.write("event alerts: \(wanted.count) planned, next \(wanted.first.map { "\($0.1)" } ?? "none")")
         let center = UNUserNotificationCenter.current()
+        let turn = turn, mine = turn.next()
         center.getPendingNotificationRequests { pending in
+            guard turn.isLast(mine) else { return }
             center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
             for (e, at, key, wait) in wanted {
                 var wait = wait, island = key
@@ -1461,6 +1471,13 @@ enum LateNotice {
     #endif
 }
 
+/// Plans made one after another: only the last one counts.
+final class Turn: Sendable {
+    private let count = Mutex(0)
+    func next() -> Int { count.withLock { $0 += 1; return $0 } }
+    func isLast(_ n: Int) -> Bool { count.withLock { $0 == n } }
+}
+
 /// Alerts of reminders, as Apple's Reminders rings them: at the due time when it has one, at 9:00 on
 /// the day when it has only a day, earlier as well when an early alert is set, and on arriving at a
 /// place or leaving it. Each banner offers to tick it off or to be reminded later.
@@ -1468,6 +1485,9 @@ enum ReminderNotifier {
     private static let prefix = "gm-reminder-"
     /// "Remind me in an hour" that could not be written to the list: kept by the phone alone.
     static let snoozePrefix = "gm-snooze-"
+    /// Put off on the island while the reminder itself could not be found, and what names the island then.
+    static let againPrefix = "gm-again-", againFor = "againFor"
+    private static let turn = Turn()
     static let category = "gm-reminder"
     static let completeAction = "reminder-complete"
     static let hourAction = "reminder-hour"
@@ -1551,10 +1571,12 @@ enum ReminderNotifier {
         // The system keeps 64 per app and drops the rest without a word: 26 for events, 24 and 10 for
         // reminders, a few left for snoozed ones and new mail.
         #if os(iOS)
-        let places = items.filter { !$0.completed && $0.place != nil && !$0.ringsEarlyHere }.prefix(10)   // the system watches 20 regions per app
+        let places = Array(items.filter { !$0.completed && $0.place != nil && !$0.ringsEarlyHere }.prefix(10))   // the system watches 20 regions per app
+        if !places.isEmpty { Task { @MainActor in PlaceAlerts.needed() } }
         #endif
         // A reminder ticked off or deleted (here or on another device) leaves Notification Center too.
-        let open = Set(items.filter { !$0.completed }.map(\.id))
+        let open = Set(all.filter { !$0.completed }.map(\.id))
+        let mine = turn.next()
         center.getDeliveredNotifications { shown in
             let over = shown.filter { n in
                 guard let id = n.request.content.userInfo["reminderID"] as? String else { return false }
@@ -1563,10 +1585,28 @@ enum ReminderNotifier {
             center.removeDeliveredNotifications(withIdentifiers: over.map(\.request.identifier))
         }
         center.getPendingNotificationRequests { pending in
+            // Planned anew meanwhile: this list may still hold what has just been ticked off.
+            guard turn.isLast(mine) else { return }
+            #if os(iOS)
+            let again = pending.filter { $0.identifier.hasPrefix(againPrefix) }
+            if !again.isEmpty {
+                let done = Set(all.filter(\.completed).map { ShortIsland.digest($0.id) })
+                let over = again.filter { r in (r.content.userInfo[againFor] as? String).flatMap(ReminderIsland.digest).map(done.contains) ?? false }
+                center.removePendingNotificationRequests(withIdentifiers: over.map(\.identifier))
+            }
+            #endif
+            // A place already watched is left alone. Watched anew, iOS takes where the device is now for the beginning:
+            // who had just arrived when a letter came was "there already", and the reminder kept silent.
+            var watched: Set<String> = []
+            #if os(iOS)
+            let marks = Dictionary(places.map { (prefix + $0.id + "|place", placeMark($0)) }) { a, _ in a }
+            watched = Set(pending.filter { marks[$0.identifier] != nil && $0.content.userInfo["placeMark"] as? String == marks[$0.identifier] }.map(\.identifier))
+            #endif
             let old = pending.filter {
-                $0.identifier.hasPrefix(prefix) || ($0.identifier.hasPrefix(snoozePrefix) || $0.identifier.hasPrefix(LateNotice.prefix) && $0.content.userInfo["reminderID"] != nil) && !open.contains($0.content.userInfo["reminderID"] as? String ?? "")
+                !watched.contains($0.identifier) && ($0.identifier.hasPrefix(prefix) || ($0.identifier.hasPrefix(snoozePrefix) || $0.identifier.hasPrefix(LateNotice.prefix) && $0.content.userInfo["reminderID"] != nil) && !open.contains($0.content.userInfo["reminderID"] as? String ?? ""))
             }.map(\.identifier)
-            center.removePendingNotificationRequests(withIdentifiers: old)
+            // Even for an empty list iOS starts to watch every place anew.
+            if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
             for t in soonest {
                 var wait: TimeInterval = 0, island = t.key
                 #if os(iOS)
@@ -1581,18 +1621,33 @@ enum ReminderNotifier {
                                                  trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             }
             #if os(iOS)
+            // Counts only: a place that keeps silent on the phone can be looked into with it.
+            if !places.isEmpty { DebugLog.write("reminder places: \(places.count), already watched \(watched.count)") }
             for r in places {
-                guard let p = r.place else { continue }
+                guard let p = r.place, !watched.contains(prefix + r.id + "|place") else { continue }
                 let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: p.latitude, longitude: p.longitude),
-                                              radius: max(p.radius, 50), identifier: prefix + r.id + "|place")
+                                              radius: max(p.radius, 100), identifier: prefix + r.id + "|place")
                 region.notifyOnEntry = !p.leaving
                 region.notifyOnExit = p.leaving
-                center.add(UNNotificationRequest(identifier: prefix + r.id + "|place", content: content(r),
-                                                 trigger: UNLocationNotificationTrigger(region: region, repeats: false)))
+                let c = (content(r).mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+                c.userInfo["placeMark"] = placeMark(r)
+                // Until it is ticked off: the next time one comes there too, whether or not the app ran in between.
+                center.add(UNNotificationRequest(identifier: prefix + r.id + "|place", content: c,
+                                                 trigger: UNLocationNotificationTrigger(region: region, repeats: true))) { error in
+                    if let error { DebugLog.write("reminder place not watched: \(error)") }
+                }
             }
             #endif
         }
     }
+
+    #if os(iOS)
+    /// What the banner says and where it rings: when this is the same, the system watches the right thing.
+    private static func placeMark(_ r: Reminder) -> String {
+        guard let p = r.place else { return "" }
+        return "\(p.latitude)|\(p.longitude)|\(p.radius)|\(p.leaving)|\(p.title)|\(r.title)|\(r.notes)|\(r.due?.timeIntervalSince1970 ?? 0)|\(r.listKey)"
+    }
+    #endif
 
     static func content(_ r: Reminder, island: String = "") -> UNNotificationContent {
         let c = UNMutableNotificationContent()

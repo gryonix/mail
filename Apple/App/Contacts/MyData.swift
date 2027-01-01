@@ -71,7 +71,7 @@ struct MyDataPage: View {
                 } description: {
                     Text("Из неё берутся ваше имя для новых ящиков, свои адреса, «Дом» и «Работа» для напоминаний.")
                 } actions: {
-                    Button("Создать мою карточку") { form = new }.buttonStyle(.glassProminent).accessibilityIdentifier("myData.new")
+                    Button("Создать мою карточку") { form = new }.glassButton(prominent: true).accessibilityIdentifier("myData.new")
                     if !store.people.isEmpty { Button("Выбрать из контактов") { choosing = true } }
                 }
             }
@@ -113,7 +113,7 @@ private struct MyCardChoice: View {
             .searchable(text: $query)
             .navigationTitle("Моя карточка")
             .inlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.accessibilityLabel("Отмена") } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() }.accessibilityLabel("Отмена") } }
         }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)

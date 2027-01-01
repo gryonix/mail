@@ -157,6 +157,7 @@ extension EventDetailView {
             } else {
                 if canDelete, !answers {
                     Button(role: .destructive) { words = before; confirmDelete = true } label: { Text("Удалить").foregroundStyle(.red) }.accessibilityIdentifier("event.delete")
+                        .confirmationDialog("Удалить событие?", isPresented: $confirmDelete, titleVisibility: .visible) { deleteChoices }
                 }
                 Spacer()
                 if canEdit {

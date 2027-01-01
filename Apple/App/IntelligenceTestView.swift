@@ -16,7 +16,7 @@ struct IntelligenceTestView: View {
                     Button {} label: {
                         Label("Кратко", systemImage: "text.line.3.summary").font(.subheadline.weight(.medium))
                     }
-                    .buttonStyle(.glass).controlSize(.small)
+                    .glassButton().controlSize(.small)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
@@ -46,19 +46,19 @@ struct IntelligenceTestView: View {
                             .frame(width: 70, height: 4)
                     }
                     Spacer()
-                    Button("Оригинал") {}.buttonStyle(.glass).controlSize(.small)
+                    Button("Оригинал") {}.glassButton().controlSize(.small)
                 }
                 strip(settled: true) {
                     Image(systemName: "apple.intelligence").foregroundStyle(Intelligence.gradient(angle: .degrees(30)))
                     Text("Переведено ИИ (Apple)")
                     Spacer()
-                    Button("Оригинал") {}.buttonStyle(.glass).controlSize(.small)
+                    Button("Оригинал") {}.glassButton().controlSize(.small)
                 }
                 strip {
                     Image(systemName: "translate").foregroundStyle(Intelligence.gradient(angle: .degrees(30)))
                     Text("Письмо на языке: немецкий")
                     Spacer()
-                    Button("Перевести") {}.buttonStyle(.glass).controlSize(.small)
+                    Button("Перевести") {}.glassButton().controlSize(.small)
                 }
             }
             .padding(16)

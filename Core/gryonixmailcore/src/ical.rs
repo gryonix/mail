@@ -282,6 +282,14 @@ fn render(lines: &[String]) -> String {
     out
 }
 
+/// The lines of a file, put together again where they were folded; and a file of such lines.
+pub fn lines_of(ics: &str) -> Vec<String> {
+    unfold(ics)
+}
+pub fn file_of(lines: &[String]) -> String {
+    render(lines)
+}
+
 fn parse_line(line: &str) -> Option<Line> {
     // The first colon outside quotes ends the name and parameters.
     let mut in_quotes = false;
@@ -1030,13 +1038,14 @@ impl Rule {
                             continue;
                         }
                         let (num, name) = d.split_at(d.len() - 2);
-                        let n = if num.is_empty() { None } else { Some(num.parse::<i32>().ok()?) };
+                        // No more than a year has: a number without end would count past the last date there is.
+                        let n = if num.is_empty() { None } else { Some(num.parse::<i32>().ok().filter(|n| (-53..=53).contains(n))?) };
                         rule.by_day.push((n, weekday(name)?));
                     }
                 }
-                "BYMONTHDAY" => rule.by_month_day = v.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
-                "BYMONTH" => rule.by_month = v.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
-                "BYSETPOS" => rule.by_set_pos = v.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
+                "BYMONTHDAY" => rule.by_month_day = v.split(',').filter_map(|x| x.trim().parse().ok()).filter(|n| (-31..=31).contains(n)).collect(),
+                "BYMONTH" => rule.by_month = v.split(',').filter_map(|x| x.trim().parse().ok()).filter(|n| (1..=12).contains(n)).collect(),
+                "BYSETPOS" => rule.by_set_pos = v.split(',').filter_map(|x| x.trim().parse().ok()).filter(|n| (-366..=366).contains(n)).collect(),
                 // Rules this does not understand are not guessed at.
                 "BYYEARDAY" | "BYWEEKNO" | "BYHOUR" | "BYMINUTE" | "BYSECOND" => return None,
                 _ => {}
@@ -1050,6 +1059,10 @@ impl Rule {
     fn period(&self, i: i64, start: NaiveDate) -> (NaiveDate, Vec<NaiveDate>) {
         let never = (NaiveDate::MAX, Vec::new());
         let step = i.saturating_mul(self.interval);
+        // More days than from the first year to the last: beyond every calendar, and close to where dates end.
+        if step > 3_700_000 {
+            return never;
+        }
         let mut dates: Vec<NaiveDate>;
         let period_start;
         match self.freq {
